@@ -7,7 +7,10 @@
    Expected semantics (printed again in the summary):
    - CONTROL scenarios (s2, s7): every check must PASS.
    - SYMPTOM scenarios (s1, s3, s4, s6): checks assert the defect state — PASS = defect reproduced.
-   - s5: validity checks must PASS; the "survives" check FAILING = draft-loss defect reproduced. */
+   - s5: validity checks must PASS; the "survives" check FAILING = draft-loss defect reproduced.
+   - s8: FIX-VERIFICATION — an orphaned Finalized month record (no archived copy)
+     must self-repair to Draft so create works; any FAIL = the unescapable
+     "Reopen the selected month before creating an activity." lock is back. */
 const fs = require('fs');
 const path = require('path');
 const { JSDOM, ResourceLoader, VirtualConsole } = require('jsdom');
@@ -50,7 +53,8 @@ const SCENARIOS = {
   's7-review-admin': { role: 'Administrator', monthInReview: true, needsEvent: true },
   's4-archive-tab': { role: 'Administrator', tab: 'archive' },
   's5-draft-lost': { role: 'Administrator', needsEvent: true },
-  's6-verified-nonadmin': { role: 'Membership', needsEvent: true, verifiedEvent: true }
+  's6-verified-nonadmin': { role: 'Membership', needsEvent: true, verifiedEvent: true },
+  's8-orphan-finalized': { role: 'Membership', needsEvent: true }
 };
 
 const NOTES = {
@@ -60,7 +64,8 @@ const NOTES = {
   's7-review-admin': 'CONTROL scenario — admin escape must work; every check must PASS.',
   's4-archive-tab': 'CONTROL scenario — archive tab must deterministically hide create (no visible-dead race) and the Current tab must restore it; every check must PASS.',
   's5-draft-lost': 'FIX-VERIFICATION scenario — validity checks must PASS and "survives" must PASS; FAILING "survives" = draft-loss defect present.',
-  's6-verified-nonadmin': 'DESIGN-CONFORMANCE scenario — PASS = Verified lock behaves as designed (Admin-only unverify per commit 37cadf0; create control must PASS).'
+  's6-verified-nonadmin': 'DESIGN-CONFORMANCE scenario — PASS = Verified lock behaves as designed (Admin-only unverify per commit 37cadf0; create control must PASS).',
+  's8-orphan-finalized': 'FIX-VERIFICATION scenario — a Finalized month record WITHOUT an archived copy must self-repair to Draft so create works; any FAIL = the "Reopen the selected month before creating an activity." lock on a month that is not in the archive is back.'
 };
 
 function buildShimFor(spec) {
@@ -352,6 +357,58 @@ async function runScenario(name) {
     // 5) Let the V89 force-sync (auth-changed + 240ms) and permission applies settle.
     await sleep(1200);
 
+    if (name === 's8-orphan-finalized') {
+      // Corruption model for the reported defect: a month-finalization record
+      // says Finalized but NO archived copy exists for its scope (archive
+      // evicted by the 240-entry cap, legacy/other-device sync, or stripped
+      // snapshot). Written straight to storage AFTER settle so the
+      // archive-integrity timer cannot silently pair it before the read-time
+      // repair is asserted. A paired Finalized month (2026-11) rides along as
+      // the must-stay-locked control.
+      const settings = readJson(win, 'lso_system_settings_v2', {});
+      const pairedKey = 'First Semester::Official Members::Current::2026-11';
+      const governance = {
+        version: 1,
+        semesterEndDates: {},
+        semesterEndDateUpdates: {},
+        monthFinalizations: {
+          [MONTH_SCOPE_KEY]: {
+            state: 'Finalized', revision: 1,
+            semester: 'First Semester', group: 'Official Members', mode: 'Current', month: ACTIVE_MONTH,
+            finalizedAt: '2026-12-01T09:00:00.000Z', finalizedBy: 'lso.admin',
+            reviewedAt: '2026-12-01T08:00:00.000Z', reviewedBy: 'lso.admin',
+            validation: null,
+            snapshot: { eventCount: 1, memberCount: 5, present: 3, absent: 1, excused: 1, notRequired: 0, groupRate: 60 },
+            history: [], updatedAt: '2026-12-01T09:00:00.000Z', updatedBy: 'lso.admin'
+          },
+          [pairedKey]: {
+            state: 'Finalized', revision: 1,
+            semester: 'First Semester', group: 'Official Members', mode: 'Current', month: '2026-11',
+            finalizedAt: '2026-11-30T09:00:00.000Z', finalizedBy: 'lso.admin',
+            reviewedAt: '2026-11-29T08:00:00.000Z', reviewedBy: 'lso.admin',
+            validation: null,
+            snapshot: { eventCount: 2, memberCount: 5, present: 4, absent: 1, excused: 0, notRequired: 0, groupRate: 80 },
+            history: [], updatedAt: '2026-11-30T09:00:00.000Z', updatedBy: 'lso.admin'
+          }
+        },
+        semesterFinalizations: {},
+        archives: [{
+          id: 'arc-control-2026-11',
+          scopeKey: pairedKey,
+          month: '2026-11', semester: 'First Semester', attendanceGroup: 'Official Members', rosterMode: 'Current',
+          revision: 1, finalizedAt: '2026-11-30T09:00:00.000Z', finalizedBy: 'lso.admin',
+          snapshot: { eventCount: 2, memberCount: 5, present: 4, absent: 1, excused: 0, notRequired: 0, groupRate: 80 },
+          locked: true, source: 'validated-month-workflow', isCurrentFinalizedCopy: true, integrityStatus: 'verified'
+        }],
+        loaPolicyVersion: 3,
+        updatedAt: '2026-12-01T09:00:00.000Z', updatedBy: 'lso.admin', mutationId: 'inject-orphan-finalized'
+      };
+      // Direct storage write: bypasses LSOStorage's column gate and dispatches
+      // no events, so nothing re-pairs the orphan before the assertions below.
+      win.localStorage.setItem('lso_system_settings_v2', JSON.stringify({ ...settings, attendancePeriodGovernance: governance }));
+      await sleep(200);
+    }
+
     const $ = (id) => doc.getElementById(id);
     const addBtn = $('addEventButton');
     const saveBtn = $('saveAttendanceButton');
@@ -575,6 +632,43 @@ async function runScenario(name) {
         `verify=${blocked(verifyBtn)}`);
       check(results, 'S6 unverify hidden — non-admin cannot unlock (defect 2)', blocked(unverifyBtn) !== 'ok',
         `unverify=${blocked(unverifyBtn)}`);
+    }
+
+    if (name === 's8-orphan-finalized') {
+      // Raw storage first, before any interaction: the injected input must
+      // still be an orphan — Finalized record, only the 2026-11 control archive.
+      const raw = readJson(win, 'lso_system_settings_v2', {});
+      const orphan = raw?.attendancePeriodGovernance?.monthFinalizations?.[MONTH_SCOPE_KEY];
+      check(results, 'S8 orphan Finalized record in storage with no archived copy (test input)',
+        orphan?.state === 'Finalized' && (raw?.attendancePeriodGovernance?.archives || []).length === 1,
+        `state=${orphan?.state} archives=${(raw?.attendancePeriodGovernance?.archives || []).length} (only the 2026-11 control)`);
+
+      // The reported flow: an activity is open and the officer goes to create.
+      await selectFirstEvent(win, doc);
+
+      const ms = getMonth();
+      check(results, 'S8 orphan finalization repaired to Draft at read (FAIL = "Reopen the selected month" lock is back)',
+        ms?.state === 'Draft', `state=${ms?.state}`);
+      check(results, 'S8 repair recorded in month history',
+        (ms?.history || []).some((h) => String(h?.action || '').includes('repaired')),
+        `actions=${(ms?.history || []).map((h) => h?.action).join(' | ')}`);
+
+      const paired = win.LSOAttendanceGovernance?.getMonthState?.('2026-11', 'First Semester', 'Official Members', 'Current');
+      check(results, 'S8 control: Finalized month WITH archived copy stays locked',
+        paired?.state === 'Finalized', `state=${paired?.state}`);
+
+      const state = blocked(addBtn);
+      check(results, 'S8 create reachable after repair (pre-fix: disabled + title "Reopen the selected month before creating an activity.")',
+        state === 'ok', state === 'ok' ? `title=${addBtn?.title || '(empty)'}` : `add=${state} title=${addBtn?.title || ''}`);
+      if (state === 'ok') {
+        addBtn.click();
+        await sleep(150);
+        const modal = $('eventModal');
+        const open = modal && !modal.classList.contains('hidden');
+        check(results, 'S8 create modal opens after repair', Boolean(open), open ? '' : 'modal did not open');
+      } else {
+        check(results, 'S8 create modal opens after repair', false, `add=${state}`);
+      }
     }
   } finally {
     const passed = results.filter((r) => r.ok).length;

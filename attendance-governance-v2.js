@@ -161,7 +161,7 @@
 
   function normalizePeriodGovernance(raw) {
     const value = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-    return {
+    const data = {
       version: 1,
       semesterEndDates: value.semesterEndDates && typeof value.semesterEndDates === 'object' ? { ...value.semesterEndDates } : {},
       monthFinalizations: value.monthFinalizations && typeof value.monthFinalizations === 'object' ? { ...value.monthFinalizations } : {},
@@ -173,6 +173,45 @@
       updatedBy: value.updatedBy || '',
       mutationId: value.mutationId || ''
     };
+    repairOrphanedMonthFinalizations(data);
+    return data;
+  }
+
+  // A month-finalization record may only keep the create/edit lock while a
+  // visible archived copy exists for the same scope. finalizeMonth writes the
+  // record and the archive in one save, so state Finalized WITHOUT an archive
+  // means the copy was lost — 240-entry archive eviction (monthFinalizations
+  // itself is uncapped), a legacy/other-device sync that carried
+  // monthFinalizations without archives, or a stripped snapshot
+  // (attendanceArchives() hides snapshot-less entries). Before this repair the
+  // Monthly Archive showed nothing for the month while + New Activity stayed
+  // disabled with "Reopen the selected month before creating an activity." —
+  // an unescapable lock for officers without unlockAttendance. Return such
+  // corrupt records to Draft: history-stamped, updatedAt bumped so the cloud
+  // merge keeps the repair. A legitimate finalization always has its archived
+  // copy and is never touched (s8 control / lifecycle P4).
+  function repairOrphanedMonthFinalizations(data) {
+    const archivedScopes = new Set(
+      (Array.isArray(data.archives) ? data.archives : [])
+        .filter((entry) => entry && entry.snapshot)
+        .map((entry) => archiveScopeKey(entry))
+    );
+    const now = new Date().toISOString();
+    Object.keys(data.monthFinalizations).forEach((key) => {
+      const entry = data.monthFinalizations[key];
+      if (!entry || entry.state !== 'Finalized' || archivedScopes.has(key)) return;
+      data.monthFinalizations[key] = {
+        ...entry,
+        state: 'Draft',
+        repairedAt: now,
+        updatedAt: now,
+        updatedBy: periodActor(),
+        history: [
+          periodAudit('Finalized state repaired to Draft', 'No archived copy exists for this month, so the finalization lock was released.'),
+          ...(Array.isArray(entry.history) ? entry.history : [])
+        ].slice(0, 100)
+      };
+    });
   }
 
   function loadPeriodGovernance(mutable = false) {
@@ -2465,11 +2504,18 @@
       governance.archives = governance.archives.sort((a, b) => String(b.finalizedAt || '').localeCompare(String(a.finalizedAt || ''))).slice(0, 240);
       if (attendanceChanged) {
         governance.loaPolicyVersion = Math.max(3, Number(governance.loaPolicyVersion) || 0);
+      }
+      // Persist the governance repairs (archived copy, snapshot, revision)
+      // BEFORE the live attendance write: a rejected attendance write must not
+      // discard the archive repair, or the month stays Finalized with no
+      // archived copy and create stays locked behind
+      // "Reopen the selected month before creating an activity."
+      if ((governanceChanged || attendanceChanged) && !savePeriodGovernance(governance, { source: 'attendance-archive-integrity' })) return false;
+      if (attendanceChanged) {
         const attendanceSaved = window.LSOOperations?.replaceAttendance?.(attendance, { source: 'attendance-archive-integrity' });
         if (attendanceSaved === false) return false;
         window.LSOOperations?.logActivity?.('Reconciled finalized attendance archive', 'Attendance Governance', 'Live finalized attendance and archived originals were synchronized. Approved LOA dates were stored as Excused.');
       }
-      if ((governanceChanged || attendanceChanged) && !savePeriodGovernance(governance, { source: 'attendance-archive-integrity' })) return false;
       return governanceChanged || attendanceChanged;
     } finally {
       loaReconciliationRunning = false;
