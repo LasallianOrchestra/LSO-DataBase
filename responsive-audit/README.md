@@ -44,6 +44,17 @@ non-Administrator lock-out. 43 checks; writes
 `results/accounts-search-results.json` and `results/shots/accounts-search-*.png`.
 It exits non-zero on violation, so it can be added to CI the same way.
 
+`duty-roster-scroll-check.js` covers the **F11** Duty Hours roster touch scroll
+(Trainee Period + Probationary Period lists) on three iPad profiles plus a
+desktop control: computed `overflow-y` resolves to a scroll surface, the list
+actually scrolls, the last member row is reachable inside the clipping card,
+the page itself still scrolls, and there are no console errors. It launches
+its own Chromium via `@sparticuz/chromium` (on hosts without system NSS it
+inflates the bundled AL2023 libs to `/tmp/al2023/lib`; override with
+`LSO_CHROMIUM_LIB`). Usage: `npm run check-duty-scroll`. Pre-fix **38/56**
+(every iPad list clipped/unscrollable, desktop clean) → post-fix **56/56**;
+writes `results/duty-roster-scroll-results.json` + shots.
+
 ## Running locally
 
 ```bash

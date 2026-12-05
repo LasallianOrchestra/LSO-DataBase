@@ -155,6 +155,18 @@ So the shell correctly entered drawer mode, parked the sidebar off-canvas, and t
 
 **Fix (V76):** one appended layer in `lso-ui-bundle-v73.css` mirrors the contract for the toggle — `@media (max-width: 920px), (pointer: coarse) { .mobile-menu { display: inline-grid !important; place-items: center; min-width/min-height: var(--v44-touch-target, 44px) } }` — using the V44 layer's exact values so phones render identically. The harness now asks the page (`LSOShellLayout.isMobileShell()`) which shell it rendered, and guards **G9** (drawer reachable on *every* coarse profile: toggle visible, ≥44 px, inside the viewport, tappable at its centre, drawer opens, every nav item hit-testable, closes again, no scroll-lock leak) and **G10** (mouse shell untouched: no hamburger, sidebar stays docked, grid shell) fail the build on any regression.
 
+### 🔴 F11 — *(found + fixed + re-verified)* iPad: the Trainee & Probationary duty-roster lists are capped with no scroll surface — members below the cap are unreachable
+
+**Reported (2026-12-05):** on iPad devices the Duty Hours **Trainee Period** ("Training Stage · Current trainee duty-hour records") and **Probationary Period** ("Evaluation Stage · Current probationary duty-hour records") lists "are not scrollable" — the officer cannot reach lower members for access and input, while computers behave normally.
+
+**Measured (all three iPad profiles, `responsive-audit/duty-roster-scroll-check.js`):** both `#dutyTraineeRoster` (12 rows) and `#dutyProbationaryRoster` (11 rows) compute `overflow-y: visible` with `max-height: 430px` inside a `.duty-roster-card { overflow: hidden !important }` card — content height 1403–1532 px against a 430 px box, `scrollTop` assignment inert (moved = 0), and the last member row painted **past the card edge** (clipped, unreachable). Desktop (fine pointer, 1440 px) computes `overflow-y: auto` and scrolls normally — which is why computers were unaffected.
+
+**Root cause (cross-layer specificity fight):** `mobile-shell-scroll-v37.css` ("loaded last") de-scrolls `.duty-roster-list` at `(max-width: 920px), (pointer: coarse)` — `overflow-y: visible !important; max-height: none !important` (specificity 0,1,0) — so the page owns vertical scrolling on touch. But `duty-roster-layout.css` sets `.duty-roster-card > .duty-roster-list { max-height: 430px !important }` (0,2,0): **higher specificity wins regardless of source order**, so `max-height: none` never applied. The list kept the 430 px cap while its scroll surface was removed, and the card's `overflow: hidden` clipped everything below. The mobile layer's intent (expand, page-scroll) never took effect; the actual result was a hard 430 px window with no scrollbar on every iPad.
+
+**Fix (F11 layer):** appended to `lso-ui-bundle-v73.css` and mirrored in `mobile-shell-scroll-v37.css` — at the same breakpoint, both roster selectors get the desktop contract back (`max-height: 430px; min-height: 230px; overflow-y: auto; -webkit-overflow-scrolling: touch`) with `!important` at 0,2,0 so they beat both prior layers. The other panes the mobile layer intentionally expands (event lists, ledger, tables…) are untouched. Cache key bumped to `20261205-duty-roster-touch-scroll-f11`.
+
+**Verification:** `responsive-audit/duty-roster-scroll-check.js` — pre-fix **38/56** (every iPad D1–D3 FAIL for both lists; desktop clean); post-fix **56/56** (all three iPad profiles: `overflow-y: auto`, `scrollTop` moves 400 px, last row reachable after scrolling, page scroll intact, zero console errors; desktop unchanged).
+
 ## 4. Verified strengths (measured, not assumed)
 
 - **Zero page-level horizontal overflow** at 320-2560 px across all 11 views (the only exception is the documented 320 px floor, F3). The 1 420 px members directory, 1 260 px duty ledger and 980 px accounts table all sit in real `overflow-x:auto` wrappers (7-55 scroll containers detected per view) and switch to stacked card layouts below 760 px.
@@ -177,6 +189,7 @@ These guards now live in the repository at `responsive-audit/ci-check.js` (run w
 8. `window.LSOShellLayout` present, `isMobileShell()` true on wide touch / false on desktop → catches F9 (G8).
 9. on **every** coarse-pointer profile the drawer test runs and the drawer is reachable end-to-end (toggle visible, ≥44 px, inside the viewport, tappable at its centre, panel on screen when open, all nav items hit-testable, closes again, no scroll-lock leak) → catches **F10** (G9).
 10. mouse profiles never render the drawer shell (no hamburger, sidebar docked, grid shell) → regression control for the V76 layer (G10).
+11. `duty-roster-scroll-check.js` D1–D5: both Duty Hours roster lists resolve to a scroll surface, actually scroll, keep the last row reachable inside the clipping card, leave page scroll intact, and log no console errors on three iPad profiles + desktop → catches **F11**.
 
 ## 6. V74+V75 fixes applied & re-verified (2026-09-13)
 

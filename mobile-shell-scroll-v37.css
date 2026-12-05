@@ -306,3 +306,23 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* F11 — Duty roster touch scroll (iPad / coarse pointer): this file de-scrolls
+   .duty-roster-list (overflow-y: visible) so the page owns scrolling, but
+   duty-roster-layout.css keeps `max-height: 430px !important` on the more
+   specific `.duty-roster-card > .duty-roster-list` — the lists ended up
+   capped at 430px with no scroll surface inside an overflow:hidden card and
+   members below the cap were unreachable on iPads. Give the two roster lists
+   (Trainee Period / Probationary Period) the same bounded inner touch scroll
+   the desktop uses; the other panes keep the page-scroll behavior above. */
+@media (max-width: 920px), (pointer: coarse) {
+  .duty-roster-card > .duty-roster-list,
+  .duty-roster-list {
+    min-height: 230px !important;
+    max-height: 430px !important;
+    height: auto !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
+  }
+}
