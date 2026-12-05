@@ -55,8 +55,17 @@
   }
 
   function saveArray(key, value, source = 'user-action') {
-    window.LSOStorage.setItem(key, JSON.stringify(value));
+    const saved = window.LSOStorage?.setItem?.(key, JSON.stringify(value));
+    if (saved === false) {
+      // A rejected write must never look like a success: the caller would clear
+      // the unsaved draft, toast "saved", and the next shared-database poll
+      // would silently revert the records — the exact "modifications are wrong"
+      // symptom. Report the failure and skip the change event instead.
+      toast('Your changes could not be saved. This account may lack write access for that record, or device storage is unavailable.', true);
+      return false;
+    }
     window.dispatchEvent(new CustomEvent('lso:operations-changed', { detail: { key, source } }));
+    return true;
   }
 
   function loadSettings() {
@@ -504,11 +513,20 @@
 
   function saveEvent(eventObject) {
     const index = events.findIndex((item) => sameId(item.id, eventObject.id));
+    const existing = index >= 0 ? events[index] : null;
     if (index >= 0) events[index] = eventObject;
     else events.push(eventObject);
-    saveArray(EVENTS_KEY, events);
+    const saved = saveArray(EVENTS_KEY, events);
+    if (saved === false) {
+      // Roll back the in-memory change so a rejected write never shows up as a
+      // created/edited activity that the next shared-database poll would drop.
+      if (index >= 0 && existing) events[index] = existing;
+      else if (index < 0) events.pop();
+      return false;
+    }
     selectedEventId = eventObject.id;
     renderAttendance();
+    return true;
   }
 
   function handleEventSubmit(event) {
@@ -553,7 +571,10 @@
       formMessage('eventFormMessage', 'End Time must be later than Start Time.');
       return;
     }
-    saveEvent(record);
+    if (saveEvent(record) === false) {
+      formMessage('eventFormMessage', 'This activity could not be saved. No changes were stored — try again or ask an Administrator to check this role’s data access.');
+      return;
+    }
     hideModal('eventModal');
     logActivity(existing ? 'Updated event' : 'Created event', 'Attendance', `${record.title} • ${record.attendanceGroup} • ${record.date}`);
     toast(existing ? 'Event updated.' : 'Event created.');
@@ -818,8 +839,15 @@
       rosterRendering = false;
     }
     rosterLastHtml = nextHtml;
+    // Capture pristine values from the freshly rendered (stored) DOM BEFORE the
+    // unsaved draft is restored. Pristine must always describe what the shared
+    // database holds: if it were captured after applyRosterDraft, the restored
+    // draft values would become the new baseline, the next capture would treat
+    // the officer's unsaved marks as already saved, and the draft map would be
+    // wiped — losing the marks on the following rebuild.
+    const renderedPristine = rosterRowValues(body);
     applyRosterDraft(body);
-    rosterPristine = rosterRowValues(body);
+    rosterPristine = renderedPristine;
     updateRosterDraftIndicator();
   }
 
@@ -885,6 +913,7 @@
     }
     const rows = qsa('[data-attendance-member]', el('attendanceRosterBody'));
     const now = new Date().toISOString();
+    const attendanceBeforeSave = attendance.slice();
     let changed = false;
     rows.forEach((row) => {
       const memberId = row.dataset.attendanceMember;
@@ -939,10 +968,19 @@
     }
     // V83: the rows that were just written are no longer unsaved edits. Clear the
     // draft before re-rendering so the roster shows the stored values and the
-    // "unsaved changes" indicator resets.
+    // "unsaved changes" indicator resets — but only AFTER the write succeeded.
+    // A rejected write must keep the draft and skip the success path, otherwise
+    // the officer sees "Attendance saved." while the next shared-database poll
+    // silently reverts every mark.
+    const saved = saveArray(ATTENDANCE_KEY, attendance, 'attendance-user-save');
+    if (saved === false) {
+      // Keep memory mirroring storage; the on-screen draft (still intact) keeps
+      // the officer's marks visible as unsaved edits.
+      attendance = attendanceBeforeSave;
+      return;
+    }
     rosterDraft = new Map();
     rosterFocus = null;
-    saveArray(ATTENDANCE_KEY, attendance, 'attendance-user-save');
     const event = events.find((item) => sameId(item.id, selectedEventId));
     logActivity('Saved attendance', 'Attendance', `${event?.title || 'Event'} • ${attendanceRosterModeLabel()} • ${attendanceGroupShortLabel()} • ${rows.length} roster rows`);
     renderAttendance();
@@ -2239,8 +2277,12 @@
       const serializedCurrent = JSON.stringify(attendance);
       const serializedNext = JSON.stringify(nextAttendance);
       if (serializedCurrent === serializedNext) return true;
+      const previous = attendance;
       attendance = nextAttendance.map((entry) => ({ ...entry }));
-      saveArray(ATTENDANCE_KEY, attendance, options.source || 'attendance-user-save');
+      if (saveArray(ATTENDANCE_KEY, attendance, options.source || 'attendance-user-save') === false) {
+        attendance = previous;
+        return false;
+      }
       // V83: this entry point is also used by background reconciliation, so use
       // the throttled, input-preserving refresh instead of a direct rebuild.
       if (activeViewId() === 'attendanceView') refreshAttendanceFromBackground({ keys: [ATTENDANCE_KEY] });

@@ -44,11 +44,41 @@
 
   function show(node, visible) {
     if (!node) return;
-    node.classList.toggle('hidden', !visible);
-    node.classList.toggle('role-hidden', !visible);
-    node.setAttribute('aria-hidden', String(!visible));
-    if (visible) node.removeAttribute('tabindex');
-    else node.tabIndex = -1;
+    // Strict ownership split for state-owned controls (data-state-visibility-owner):
+    // the `hidden` class belongs to the state renderer (workspace tab, month
+    // workflow), while permissions own only `role-hidden`. + New Activity is
+    // state-owned by the workspace tab, which hides it outside the Current
+    // Attendance tab — if permissions ever wrote or cleared `hidden` itself, the
+    // button would be force-revealed on the Monthly Archive tab as disabled/dead
+    // (or clickable while its management panel is hidden). Permissions may
+    // always restrict such a control via role-hidden; they never touch hidden.
+    const stateOwned = Boolean(node.dataset.stateVisibilityOwner);
+    if (!visible) {
+      if (!stateOwned) {
+        if (!node.classList.contains('hidden')) node.dataset.roleForcedHidden = 'true';
+        node.classList.add('hidden');
+      }
+      node.classList.add('role-hidden');
+      node.setAttribute('aria-hidden', 'true');
+      node.tabIndex = -1;
+      return;
+    }
+    node.classList.remove('role-hidden');
+    if (stateOwned) {
+      const hidden = node.classList.contains('hidden');
+      node.setAttribute('aria-hidden', hidden ? 'true' : 'false');
+      if (hidden) node.tabIndex = -1;
+      else node.removeAttribute('tabindex');
+      delete node.dataset.roleForcedHidden;
+      return;
+    }
+    // Legacy behavior for non-state-owned controls: permissions fully own their
+    // visibility, including revealing controls that start hidden in markup
+    // (contract read-only notice, duty approval panel, admin duty controls…).
+    node.classList.remove('hidden');
+    delete node.dataset.roleForcedHidden;
+    node.setAttribute('aria-hidden', 'false');
+    node.removeAttribute('tabindex');
   }
 
   function enable(node, enabled, title = '') {
