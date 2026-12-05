@@ -15013,3 +15013,30 @@ html[data-lso-theme="night"] mark.accounts-search-hit { background: rgba(199, 16
 @media print {
   #accountsView .accounts-search-console { display: none !important; }
 }
+
+/* ==========================================================================
+   F11 — DUTY ROSTER TOUCH SCROLL (iPad / coarse pointer)
+   mobile-shell-scroll-v37.css forces `overflow-y: visible !important` on
+   .duty-roster-list at (max-width: 920px), (pointer: coarse) so the page owns
+   vertical scrolling, but duty-roster-layout.css keeps the more specific
+   `.duty-roster-card > .duty-roster-list { max-height: 430px !important }`
+   (0,2,0 beats 0,1,0 regardless of source order). Result on every iPad: the
+   Trainee Period and Probationary Period roster lists were capped at 430px
+   with NO scroll surface inside an overflow:hidden card — members below the
+   cap were unreachable (measured: overflow-y visible, scrollHeight 1403-1532
+   vs clientHeight 430, scrollTop inert, last row painted past the card edge).
+   Restore the same bounded inner touch scroll the desktop already uses,
+   without touching the other panes the mobile layer intentionally expands.
+   Verified by responsive-audit/duty-roster-scroll-check.js (D1-D5).
+   ========================================================================== */
+@media (max-width: 920px), (pointer: coarse) {
+  .duty-roster-card > .duty-roster-list,
+  .duty-roster-list {
+    min-height: 230px !important;
+    max-height: 430px !important;
+    height: auto !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
+  }
+}
