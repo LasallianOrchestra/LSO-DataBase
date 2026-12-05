@@ -70,6 +70,25 @@
     return Array.isArray(payload?.roles) ? payload.roles : [];
   }
 
+  // Safety net for rows that a legitimate save can never produce. The base+master
+  // installer defect (commit 4809154) deleted non-admin view rows and skipped
+  // lso_apply_default_role_configuration() on existing profiles, so the permission
+  // center kept returning a row for the role with none of its view/action/group
+  // entries. Applying that row wipes the role's packaged defaults and locks every
+  // officer out of creating activities, saving attendance, and writing records.
+  // Both the permission-center UI and lso_save_role_permissions require non-empty
+  // views and attendanceGroups, and a deliberately view-only role still carries
+  // its group assignments — so an empty views list, or an empty actions+groups
+  // pair, can only mean "never configured". Such rows are skipped and the
+  // packaged defaults stay in force for that role until an Administrator
+  // re-saves it from Role & Permission Center (which repairs the server row).
+  function isUnconfiguredRoleRow(row) {
+    const views = normalizeList(row?.views);
+    const actions = normalizeList(row?.actions);
+    const groups = normalizeList(row?.attendanceGroups);
+    return views.length === 0 || (actions.length === 0 && groups.length === 0);
+  }
+
   function applyServerPayload(payload, { emit = true } = {}) {
     if (!payload || typeof payload !== 'object' || !roleRows(payload).length) {
       resetRuntime({ emit });
@@ -83,6 +102,8 @@
     roleRows(payload).forEach((row) => {
       const roleName = String(row?.roleName || row?.role || '');
       if (!Object.values(ROLES).includes(roleName) || roleName === ROLES.ADMIN) return;
+      // Never let an unconfigured (installer-damaged) row wipe packaged defaults.
+      if (isUnconfiguredRoleRow(row)) return;
 
       next.views[roleName] = normalizeList(row.views).filter((viewId) => ASSIGNABLE_VIEWS.has(viewId) && viewAllowedForRole(viewId, roleName) && Boolean(document.getElementById(viewId)));
       next.attendanceGroups[roleName] = normalizeList(row.attendanceGroups).filter((group) => ATTENDANCE_GROUPS.has(group));
