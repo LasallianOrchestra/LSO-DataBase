@@ -248,10 +248,18 @@
   }
 
   function persistData(data, activity = null) {
-    const normalized = normalizeData(data);
-    window.LSOStorage?.setItem(DUTY_KEY, JSON.stringify(normalized));
-    window.dispatchEvent(new CustomEvent('lso:duty-hours-changed'));
-    if (activity) window.LSOOperations?.logActivity?.(activity.action, 'Duty Hours', activity.details || '');
+    // Write honesty: the caller must learn when the store refused the write so it never
+    // reports success for a save that stored nothing (same contract as the attendance
+    // save-honesty gates). A missing storage layer keeps the legacy non-fatal behavior.
+    try {
+      const normalized = normalizeData(data);
+      if (window.LSOStorage?.setItem?.(DUTY_KEY, JSON.stringify(normalized)) === false) return false;
+      window.dispatchEvent(new CustomEvent('lso:duty-hours-changed'));
+      if (activity) window.LSOOperations?.logActivity?.(activity.action, 'Duty Hours', activity.details || '');
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   function ensureDataMigration() {
@@ -475,11 +483,15 @@
       removedBy: currentAccount()?.displayName || currentAccount()?.username || 'Administrator',
       reason: reason.trim()
     };
+    if (!persistData(data, { action: 'Removed archived Duty Hours period', details: `${member.fullName} • ${normalizedPeriod} • ${reason.trim()}` })) {
+      window.LSOApp?.showToast?.('The archive removal could not be saved on this device — nothing was removed.', true);
+      renderAll();
+      return;
+    }
     if (selectedMemberId === memberId && selectedPeriod === normalizedPeriod) {
       selectedMemberId = '';
       selectedPeriod = 'Trainee Period';
     }
-    persistData(data, { action: 'Removed archived Duty Hours period', details: `${member.fullName} • ${normalizedPeriod} • ${reason.trim()}` });
     window.LSOApp?.showToast?.(`${member.fullName} was removed from the ${normalizedPeriod} archive.`);
     renderAll();
   }
@@ -876,6 +888,7 @@
       if (el('dutySelectedBadge')) { el('dutySelectedBadge').textContent = 'No selection'; el('dutySelectedBadge').className = 'badge badge-gray'; }
       summaryContainer.innerHTML = '<div class="dashboard-empty-state"><span>◷</span><strong>Select a name from either roster</strong><small>Committed time, rendered time, incentives, and remaining balance will appear here.</small></div>';
       adminControls.classList.add('hidden');
+      el('dutyRestoreFromLog')?.classList.add('hidden');
       ledgerSection.classList.add('hidden');
       printButton.disabled = true;
       renderAcademicYearSummary(null, data);
@@ -905,6 +918,7 @@
 
     writeTimeInputs('dutyCommittedHours', 'dutyCommittedMinutes', focus.committed);
     adminControls.classList.toggle('hidden', !isAdmin());
+    el('dutyRestoreFromLog')?.classList.toggle('hidden', !isAdmin());
     ledgerSection.classList.remove('hidden');
     printButton.disabled = false;
     renderLedger(data, member);
@@ -1257,7 +1271,11 @@ This will record the secure server time for the session that started on ${dateLa
     data.commitments[member.id][activeSemester][periodKey(selectedPeriod)] = minutes;
     data.commitments[member.id].updatedAt = new Date().toISOString();
     data.commitments[member.id].updatedBy = currentAccount()?.displayName || currentAccount()?.username || 'Administrator';
-    persistData(data, { action: 'Updated committed duty time', details: `${member.fullName} • ${activeSemester} • ${selectedPeriod} • ${durationLabel(minutes)}` });
+    if (!persistData(data, { action: 'Updated committed duty time', details: `${member.fullName} • ${activeSemester} • ${selectedPeriod} • ${durationLabel(minutes)}` })) {
+      window.LSOApp?.showToast?.('Committed duty time could not be saved on this device — nothing was stored.', true);
+      renderAll();
+      return;
+    }
     window.LSOApp?.showToast?.('Committed duty time saved.');
     renderAll();
   }
@@ -1297,7 +1315,13 @@ This will record the secure server time for the session that started on ${dateLa
       approvalStatus: 'Approved', approvedAt: new Date().toISOString(), approvedBy: account?.username || 'Administrator',
       createdAt: new Date().toISOString(), createdBy: account?.displayName || account?.username || 'Administrator', createdByUsername: account?.username || ''
     });
-    persistData(data, { action: 'Recorded clock-based duty time', details: `${member.fullName} • ${activeSemester} • ${selectedPeriod} • ${formatClockTime(timeIn)}–${formatClockTime(timeOut)} • ${durationLabel(minutes)}` });
+    const saved = persistData(data, { action: 'Recorded clock-based duty time', details: `${member.fullName} • ${activeSemester} • ${selectedPeriod} • ${formatClockTime(timeIn)}–${formatClockTime(timeOut)} • ${durationLabel(minutes)}` });
+    if (!saved) {
+      window.LSOApp?.showToast?.('Duty Hours could not be saved on this device — the entry was not stored. Free up browser storage or check site permissions, then add it again.', true);
+      updateRenderedDurationPreview();
+      renderAll();
+      return;
+    }
     if (el('dutyRenderedTimeIn')) el('dutyRenderedTimeIn').value = '';
     if (el('dutyRenderedTimeOut')) el('dutyRenderedTimeOut').value = '';
     if (el('dutyRenderedDescription')) el('dutyRenderedDescription').value = '';
@@ -1330,7 +1354,11 @@ This will record the secure server time for the session that started on ${dateLa
       approvalStatus: 'Approved', approvedAt: new Date().toISOString(), approvedBy: account?.username || 'Administrator',
       createdAt: new Date().toISOString(), createdBy: account?.displayName || account?.username || 'Administrator', createdByUsername: account?.username || ''
     });
-    persistData(data, { action: 'Recorded duty-hour incentive', details: `${member.fullName} • ${activeSemester} • ${selectedPeriod} • ${durationLabel(minutes, true)}` });
+    if (!persistData(data, { action: 'Recorded duty-hour incentive', details: `${member.fullName} • ${activeSemester} • ${selectedPeriod} • ${durationLabel(minutes, true)}` })) {
+      window.LSOApp?.showToast?.('The incentive adjustment could not be saved on this device — nothing was stored.', true);
+      renderAll();
+      return;
+    }
     writeTimeInputs('dutyIncentiveHours', 'dutyIncentiveMinutes', 0);
     if (el('dutyIncentiveDescription')) el('dutyIncentiveDescription').value = '';
     window.LSOApp?.showToast?.('Incentive adjustment added.');
@@ -1350,7 +1378,11 @@ This will record the secure server time for the session that started on ${dateLa
       return;
     }
     data.entries = data.entries.filter((item) => item.id !== entryId);
-    persistData(data, { action: 'Deleted duty-hour entry', details: `${member?.fullName || 'Member'} • ${entry.semester} • ${entry.period} • ${durationLabel(entry.minutes, entry.entryType === 'Incentive')} • Reason: ${reason.trim()}` });
+    if (!persistData(data, { action: 'Deleted duty-hour entry', details: `${member?.fullName || 'Member'} • ${entry.semester} • ${entry.period} • ${durationLabel(entry.minutes, entry.entryType === 'Incentive')} • Reason: ${reason.trim()}` })) {
+      window.LSOApp?.showToast?.('The deletion could not be saved on this device — the entry was kept.', true);
+      renderAll();
+      return;
+    }
     window.LSOApp?.showToast?.('Duty-hour entry deleted.');
     renderAll();
   }
@@ -1689,6 +1721,200 @@ This will record the secure server time for the session that started on ${dateLa
     renderApprovalQueue();
   }
 
+  // ---------------------------------------------------------------------------
+  // Recovery: rebuild missing ledger records from the operations activity log.
+  // Duty traces are logged to their own synced column (lso_activity_log_v2), so
+  // they survive even when the duty payload lost entries (legacy filtering,
+  // partial state loss, or a refused write). A deletion recorded at-or-after a
+  // trace suppresses its restoration so intentionally removed sessions stay gone.
+  const RESTORE_TRACE_ACTIONS = new Set([
+    'Recorded clock-based duty time',
+    'Recorded duty-hour incentive',
+    'Updated committed duty time'
+  ]);
+  const RESTORE_DELETE_ACTIONS = new Set([
+    'Deleted duty-hour entry',
+    'Removed archived Duty Hours period'
+  ]);
+
+  function parseRestoreDuration(label) {
+    const text = String(label || '');
+    const hours = /(\d+)\s*hrs?/.exec(text);
+    const minutes = /(\d+)\s*min/.exec(text);
+    return (hours ? Number(hours[1]) * 60 : 0) + (minutes ? Number(minutes[1]) : 0);
+  }
+
+  function parseRestoreClock(label) {
+    const cleaned = String(label || '').replace(/[\u202f\u00a0]/g, ' ').trim();
+    const match = /^(\d{1,2}):(\d{2})\s*([AP])\.?\s*M\.?$/i.exec(cleaned);
+    if (!match) return null;
+    let hours = Number(match[1]) % 12;
+    if (/p/i.test(match[3])) hours += 12;
+    return `${String(hours).padStart(2, '0')}:${match[2]}`;
+  }
+
+  function restoreDateOf(timestamp) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit'
+      }).formatToParts(new Date(timestamp));
+      const pick = (type) => parts.find((part) => part.type === type)?.value || '';
+      const year = pick('year');
+      const month = pick('month');
+      const day = pick('day');
+      return year && month && day ? `${year}-${month}-${day}` : today();
+    } catch {
+      return today();
+    }
+  }
+
+  function activityLogRows() {
+    const rows = [];
+    const collect = (value) => {
+      if (Array.isArray(value)) value.forEach((row) => { if (row && typeof row === 'object') rows.push(row); });
+    };
+    collect(loadData().activityLog);
+    try { collect(JSON.parse(window.LSOStorage?.getItem?.('lso_activity_log_v2') || 'null')); } catch { /* ignore unreadable log */ }
+    return rows;
+  }
+
+  function traceRecordKey(memberId, trace) {
+    return `${memberId}|${trace.semester}|${trace.period}|${trace.timeIn}|${trace.timeOut}|${trace.minutes}|${trace.entryType}`;
+  }
+
+  function traceDeleteKeys(memberId, trace) {
+    return [
+      `${memberId}|${trace.semester}|${trace.period}|${trace.minutes}`,
+      `${memberId}|${trace.period}`
+    ];
+  }
+
+  function parseDutyTrace(row) {
+    const action = String(row?.action || '');
+    if (!RESTORE_TRACE_ACTIONS.has(action)) return null;
+    const details = String(row?.details || row?.detail || '');
+    const parts = details.split('•').map((segment) => segment.trim());
+    if (parts.length < 4) return null;
+    const [memberName, semester, period] = parts;
+    if (!memberName || !semester || !period) return null;
+    const timestamp = String(row?.timestamp || row?.at || '');
+    const date = restoreDateOf(timestamp || new Date().toISOString());
+    if (action === 'Recorded clock-based duty time') {
+      if (parts.length < 5) return null;
+      const range = parts[3].split(/[\u2013\u2014-]/);
+      if (range.length < 2) return null;
+      const timeIn = parseRestoreClock(range[0]);
+      const timeOut = parseRestoreClock(range[1]);
+      const minutes = parseRestoreDuration(parts[4]);
+      if (!timeIn || !timeOut || !minutes) return null;
+      return { action, memberName, semester, period, minutes, entryType: 'Duty', timeIn, timeOut, date, timestamp };
+    }
+    const minutes = parseRestoreDuration(parts[3]);
+    if (!minutes) return null;
+    if (action === 'Recorded duty-hour incentive') {
+      const negative = /^[\u2212-]/.test(parts[3]);
+      return {
+        action, memberName, semester, period, minutes, entryType: 'Incentive',
+        direction: negative ? 'Deduction' : 'Credit',
+        timeIn: '', timeOut: '', date, timestamp
+      };
+    }
+    return { action, memberName, semester, period, minutes, entryType: 'Duty', timeIn: '', timeOut: '', commitment: true, date, timestamp };
+  }
+
+  function restoreMissingSessionsFromLog() {
+    const rows = activityLogRows();
+    if (!rows.length) return 0;
+    const members = getMembers();
+    const memberByName = new Map(members.map((member) => [String(member.fullName || '').trim().toLowerCase(), member]));
+    const data = loadData();
+    const present = new Set(data.entries.map((entry) => traceRecordKey(entry.memberId, {
+      semester: entry.semester,
+      period: entry.period,
+      timeIn: entry.timeIn || '',
+      timeOut: entry.timeOut || '',
+      minutes: Math.abs(minuteValue(entry.minutes)),
+      entryType: entry.entryType || 'Duty'
+    })));
+    // Deletion traces: 'Deleted duty-hour entry' lists member • semester • period •
+    // duration; 'Removed archived Duty Hours period' lists member • period (removes
+    // every entry of that member+period).
+    const deleted = rows
+      .filter((row) => RESTORE_DELETE_ACTIONS.has(String(row?.action || '')))
+      .map((row) => {
+        const details = String(row?.details || row?.detail || '');
+        const parts = details.split('•').map((segment) => segment.trim());
+        const member = members.find((item) => String(item.fullName || '').trim().toLowerCase() === String(parts[0] || '').toLowerCase());
+        if (!member) return null;
+        const at = Date.parse(String(row?.timestamp || row?.at || '')) || 0;
+        if (String(row?.action || '') === 'Removed archived Duty Hours period') {
+          return { keys: [`${member.id}|${parts[1] || ''}`], at };
+        }
+        const minutes = parseRestoreDuration(parts[3]);
+        if (!minutes || parts.length < 4) return null;
+        return { keys: [`${member.id}|${parts[1]}|${parts[2]}|${minutes}`], at };
+      })
+      .filter(Boolean);
+    const wasDeletedAfter = (memberId, trace) => {
+      const traceAt = Date.parse(trace.timestamp || '') || 0;
+      const keys = traceDeleteKeys(memberId, trace);
+      return deleted.some((entry) => entry.keys.some((key) => keys.includes(key)) && (entry.at === 0 || entry.at >= traceAt));
+    };
+
+    let restored = 0;
+    const account = currentAccount();
+    rows.forEach((row) => {
+      const trace = parseDutyTrace(row);
+      if (!trace) return;
+      const member = memberByName.get(trace.memberName.trim().toLowerCase());
+      if (!member) return;
+      const recordKey = traceRecordKey(member.id, trace);
+      if (trace.commitment) {
+        // Commitments are stored in the commitments map (no ledger row), matching saveCommitment.
+        data.commitments[member.id] = data.commitments[member.id] || {};
+        data.commitments[member.id][trace.semester] = data.commitments[member.id][trace.semester] || emptySemesterCommitment();
+        const key = periodKey(trace.period);
+        if (Number(data.commitments[member.id][trace.semester][key] || 0) >= trace.minutes) return;
+        if (wasDeletedAfter(member.id, trace)) return;
+        data.commitments[member.id][trace.semester][key] = trace.minutes;
+        data.commitments[member.id].updatedAt = new Date().toISOString();
+        data.commitments[member.id].updatedBy = account?.displayName || account?.username || 'Administrator';
+        restored += 1;
+        return;
+      }
+      if (present.has(recordKey)) return;
+      if (wasDeletedAfter(member.id, trace)) return;
+      present.add(recordKey);
+      const base = {
+        id: uid('duty-entry'), memberId: member.id, semester: trace.semester, period: trace.period,
+        entryType: trace.entryType, date: trace.date, minutes: trace.entryType === 'Incentive'
+          ? (trace.direction === 'Deduction' ? -trace.minutes : trace.minutes)
+          : trace.minutes,
+        timeIn: trace.timeIn, timeOut: trace.timeOut,
+        category: trace.entryType === 'Incentive'
+          ? (trace.direction === 'Deduction' ? 'Incentive Deduction' : 'Incentive Credit')
+          : 'Other',
+        manualReason: 'Restored from the activity log',
+        description: 'Reconstructed by Restore Missing Sessions from the recorded Duty Hours activity trace.',
+        approvalStatus: 'Approved', approvedAt: new Date().toISOString(),
+        approvedBy: account?.username || 'Administrator',
+        createdAt: trace.timestamp || new Date().toISOString(),
+        createdBy: account?.displayName || account?.username || 'Administrator',
+        createdByUsername: account?.username || '',
+        restoredFromActivityLog: true
+      };
+      data.entries.push(base);
+      restored += 1;
+    });
+    if (!restored) return 0;
+    if (!persistData(data, { action: 'Restored duty sessions from the activity log', details: `${restored} record(s) reconstructed from recorded activity history.` })) {
+      window.LSOApp?.showToast?.('Restored sessions could not be saved on this device.', true);
+      return 0;
+    }
+    renderAll();
+    return restored;
+  }
+
   function wireEvents() {
     el('dutySemesterToggle')?.addEventListener('click', (event) => {
       const button = event.target.closest('[data-duty-semester]');
@@ -1743,6 +1969,16 @@ This will record the secure server time for the session that started on ${dateLa
     el('dutyLedgerTableBody')?.addEventListener('click', (event) => {
       const deleteButton = event.target.closest('[data-duty-delete]');
       if (deleteButton) deleteEntry(deleteButton.dataset.dutyDelete);
+    });
+    el('dutyRestoreFromLog')?.addEventListener('click', () => {
+      try {
+        const restored = restoreMissingSessionsFromLog();
+        window.LSOApp?.showToast?.(restored
+          ? `Restored ${restored} missing session${restored === 1 ? '' : 's'} from the activity log.`
+          : 'No missing sessions found — every recorded session is already present.');
+      } catch {
+        window.LSOApp?.showToast?.('Sessions could not be restored from the activity log.', true);
+      }
     });
     el('printDutyHoursIndividual')?.addEventListener('click', printIndividual);
     el('printDutyHoursOverall')?.addEventListener('click', printOverall);
