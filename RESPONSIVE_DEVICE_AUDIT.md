@@ -167,6 +167,23 @@ So the shell correctly entered drawer mode, parked the sidebar off-canvas, and t
 
 **Verification:** `responsive-audit/duty-roster-scroll-check.js` — pre-fix **38/56** (every iPad D1–D3 FAIL for both lists; desktop clean); post-fix **56/56** (all three iPad profiles: `overflow-y: auto`, `scrollTop` moves 400 px, last row reachable after scrolling, page scroll intact, zero console errors; desktop unchanged).
 
+### 🔴 F12 — *(found + fixed + re-verified)* Duty Hours: a server-refused `duty_hours` save silently reverted the whole local duty column — manually recorded sessions vanished
+
+**Reported (2026-12-04):** "I have seen all the recorded sessions where the input manually is gone… I want it to be recovered since it is a recorded session already. Fix and find the error." Manually recorded sessions in Duty Hours Intelligence → Requirements, Progress & Certification → Separated Rosters (Trainee and Probationary Duty Records) disappear after being recorded.
+
+**Root cause (two cooperating defects):**
+1. **`cloud-staff-v8.js` data-destruction path.** When the server refuses a column write with PostgreSQL 42501 ("This account role cannot update the selected system area." — the production role-check breakage that `LSO_SUPABASE_REPAIR_V90.sql` exists for and is **still pending server-side**), `flushDirty` → `reconcilePermissionDeniedWrite` retried twice and then called `revertColumnToServer`, **overwriting the entire local `lso_duty_hours_v1` payload with the server snapshot** — every locally recorded session, commitment and incentive was destroyed, and only a status-line error (`lso:cloud-status`, `lso:permission-denied`) was emitted. The revert dispatches `lso:operations-changed`, which the duty module does not listen for, so the ledger kept showing the rows from the stale in-memory render — the officer *saw* the sessions and only found them gone after the next full re-render (reload / view switch).
+2. **`duty-hours-member-info-v14.js` false success.** `persistData` ignored `LSOStorage.setItem`'s boolean return, so a locally refused save (storage full/blocked, column gate denied) still showed "Rendered duty added." while storing nothing.
+
+**Fix (F12):**
+- Record columns (`duty_hours`, `members`, `attendance`, `events`, `instruments`, `activity_log`) are **never reverted** on a permission refusal: the change stays queued (`lso_cloud_pending_v1` survives reloads), a clear status error is surfaced ("…change is saved on this device only… kept and will upload automatically once the role permission is granted"), `lso:permission-denied` is emitted, and the flush retries every 30 s — so recorded data uploads by itself as soon as the server-side role permission is granted. Only `settings`/`monthly_reports` keep the old re-base behaviour (phantom-pending cleanup).
+- `persistData` now returns write success; `saveRendered` / `saveCommitment` / `saveIncentive` / `deleteEntry` / `deleteArchivedPeriod` show an error toast and keep the form inputs on failure instead of claiming success.
+- **Recovery:** a **Restore Missing Sessions** control in the Semester Duty Ledger header (managers only) rebuilds missing ledger rows, incentives and commitments from the Duty Hours traces in the operations activity log — its own synced column (`lso_activity_log_v2`), so the traces survive duty-payload loss. Restoration is idempotent (re-running restores nothing) and never resurrects an entry whose deletion was logged afterwards.
+
+**Evidence:** `node attendance-loop-audit/duty-session-loss.js` — pre-fix **15/26** (d1: the recorded session is reverted with the exact user-visible error "…was reverted to the value in the shared database" and drops out of the pending queue; d2: false "Rendered duty added."; d3: restore control missing) → post-fix **26/26**. Regression: `scenarios.js` **79/79**, `lifecycle.js` **29/29**, `diagnose.js` **11/11** (+ `"Staff Account"` **8/10** as expected). Cache keys → `20261205-duty-records-keep-recover-f12`.
+
+**Server-side follow-up (required for uploads to resume):** run `LSO_SUPABASE_REPAIR_V90.sql` on the production project — the 42501 refusals that used to trigger the wipe come from the still-unrepaired role check. Until then, recorded sessions stay safely queued on the device and upload automatically after the repair; sessions already lost before this fix can be recovered from a Recovery Workspace snapshot (daily automatic recovery points) or, where activity-log traces survive, with **Restore Missing Sessions**.
+
 ## 4. Verified strengths (measured, not assumed)
 
 - **Zero page-level horizontal overflow** at 320-2560 px across all 11 views (the only exception is the documented 320 px floor, F3). The 1 420 px members directory, 1 260 px duty ledger and 980 px accounts table all sit in real `overflow-x:auto` wrappers (7-55 scroll containers detected per view) and switch to stacked card layouts below 760 px.
@@ -190,6 +207,7 @@ These guards now live in the repository at `responsive-audit/ci-check.js` (run w
 9. on **every** coarse-pointer profile the drawer test runs and the drawer is reachable end-to-end (toggle visible, ≥44 px, inside the viewport, tappable at its centre, panel on screen when open, all nav items hit-testable, closes again, no scroll-lock leak) → catches **F10** (G9).
 10. mouse profiles never render the drawer shell (no hamburger, sidebar docked, grid shell) → regression control for the V76 layer (G10).
 11. `duty-roster-scroll-check.js` D1–D5: both Duty Hours roster lists resolve to a scroll surface, actually scroll, keep the last row reachable inside the clipping card, leave page scroll intact, and log no console errors on three iPad profiles + desktop → catches **F11**.
+12. `attendance-loop-audit/duty-session-loss.js` d1–d3: a refused `duty_hours` upload never reverts recorded sessions (they stay queued, survive reload via the pending marker, and surface a clear error status), a refused local save shows an error toast instead of a false success, and Restore Missing Sessions rebuilds missing rows from activity-log traces idempotently without resurrecting later deletions → catches **F12**.
 
 ## 6. V74+V75 fixes applied & re-verified (2026-09-13)
 

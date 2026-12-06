@@ -75,17 +75,22 @@
   // and are surfaced as "awaiting permission" in the sync snapshot. A write the database
   // rejects with a role/permission error is handled differently (see
   // reconcilePermissionDeniedWrite): it is re-based onto the latest server snapshot and
-  // retried a bounded number of times, then reverted if it still cannot enter, so it never
-  // leaves a phantom PENDING state. This set is therefore a role/manifest check, cleared
-  // whenever permissions are re-granted, not a blocked-save queue.
+  // retried a bounded number of times, then (settings only) reverted if it still cannot
+  // enter, so it never leaves a phantom PENDING state. This set is therefore a
+  // role/manifest check, cleared whenever permissions are re-granted, not a blocked-save
+  // queue. Record columns are never reverted — see reconcilePermissionDeniedWrite.
   const permissionBlocked = new Set();
   // Bounded retry attempt counter for columns rejected with a role/permission error. A
   // cross-device stale snapshot can produce a false 42501 on the Settings column (the
   // non-Administrator payload is re-based onto an older server snapshot); refreshing the
-  // state and re-trying resolves that. We stop retrying after the limit so a genuinely
-  // denied write reverts instead of staying stuck in PENDING indefinitely.
+  // state and re-trying resolves that. We stop retrying after the limit: settings re-base
+  // to the server value, while record columns stay queued and retry with a calm backoff
+  // (recorded data is never reverted).
   const permissionRetries = new Map();
   const PERMISSION_DENIED_RETRY_LIMIT = 2;
+  // After a refused record write is kept queued, re-attempt calmly instead of
+  // hammering the server or giving up (and never revert recorded data).
+  const PERMISSION_BLOCKED_RETRY_MS = 30000;
   let lastSuccessfulSyncAt = '';
   let v69Capabilities = null;
   let v69MetaRetryAfter = 0;
@@ -1036,15 +1041,23 @@
         // a permanent authorization outcome, not a transient fault, so we do not retry forever.
         // A stale cross-device snapshot can produce a false 42501 on the Settings column (the
         // non-Administrator payload is re-based onto an older server snapshot). Re-fetch the
-        // authoritative state, re-base, and retry a bounded number of times; if the write still
-        // cannot enter the system, revert the local value to the server's value and clear the
-        // pending marker so the data stays unchanged and no phantom PENDING state remains.
+        // authoritative state, re-base, and retry a bounded number of times. If the write still
+        // cannot enter the system: operational settings re-base to the server's value (no
+        // phantom PENDING), while RECORD columns are kept queued on this device — recorded
+        // sessions are never reverted to a server copy that does not contain them.
         const outcome = await reconcilePermissionDeniedWrite(attemptedClientColumn || attemptedColumn, attemptedColumn);
         // 'retry' (a legitimate stale snapshot is now re-based) or 'cleared' (the change was a
         // no-op that never entered the system): do not surface the raw database error for a
         // change that is still being reconciled, otherwise the user would see the raw
         // "Only the Administrator..." message for a save that actually lands or was a no-op.
         if (outcome === 'retry' || outcome === 'cleared') return;
+        if (outcome === 'blocked') {
+          // Recorded data (Duty Hours sessions, members, attendance, …) is still queued on
+          // this device — never reverted. Retry with a calm backoff so the change uploads
+          // as soon as the server-side role permission is granted.
+          scheduleFlush(PERMISSION_BLOCKED_RETRY_MS);
+          return;
+        }
         // 'revert': the change could not enter the system and was reverted. Rethrow a clean,
         // actionable error (never the raw 42501) so callers know nothing was saved.
         const cleanError = new Error('The change was not saved and was reverted to the shared database value.');
@@ -1062,9 +1075,10 @@
   }
 
   function revertColumnToServer(column = '', displayColumn = '') {
-    // A write the server refused must not be left queued. Restore the local value to the
-    // server's authoritative value so the data stays unchanged and no phantom PENDING state
-    // remains after a failed / no-op save.
+    // Settings/monthly-reports only — record columns never reach this function (see
+    // reconcilePermissionDeniedWrite). A refused operational-settings write must not be
+    // left queued: restore the local value to the server's authoritative value so no
+    // phantom PENDING state remains after a failed / no-op save.
     const key = column === MONTHLY_COMPAT_COLUMN
       ? 'lso_monthly_reports_v1'
       : Object.keys(KEY_TO_COLUMN).find((item) => KEY_TO_COLUMN[item] === column);
@@ -1087,7 +1101,9 @@
   }
 
   // Returns 'retry' (a re-based retry was scheduled), 'cleared' (a phantom/no-op pending was
-  // dropped), or 'revert' (the local value was restored to the server's value).
+  // dropped), 'blocked' (a record column kept its local value queued after the server refused
+  // it — recorded data is never reverted), or 'revert' (settings only: the local value was
+  // restored to the server's value).
   async function reconcilePermissionDeniedWrite(column = '', displayColumn = '') {
     if (!column) return 'revert';
     const retryCount = Number(permissionRetries.get(column) || 0);
@@ -1117,8 +1133,20 @@
         return 'retry';
       }
     } catch {
-      // Re-fetch failed (e.g. briefly offline): fall through and revert to the last known
-      // server value so the change does not stay stuck pending.
+      // Re-fetch failed (e.g. briefly offline). Record columns must still not be reverted:
+      // the local value stays queued below and retries once the connection is back.
+    }
+    // NEVER destroy recorded data. Members, attendance, events, instruments, the activity
+    // log, and Duty Hours sessions are user records: a refused write stays queued on this
+    // device with a clear status so it uploads as soon as the role permission is granted.
+    // Only operational settings may re-base to the server value (phantom-pending cleanup),
+    // which is the original purpose of reverting here.
+    if (column !== 'settings' && column !== MONTHLY_COMPAT_COLUMN) {
+      const name = String(displayColumn || column || 'this area').replace(/_/g, ' ').replace(/\b./g, (ch) => ch.toUpperCase());
+      permissionRetries.delete(column);
+      status('error', `${name} change is saved on this device only: the shared database refused it for this account's role. The record is kept and will upload automatically once the role permission is granted.`);
+      emit('lso:permission-denied', { column: displayColumn || column, message: `${name} records are kept on this device and will upload automatically once the role permission is granted.` });
+      return 'blocked';
     }
     revertColumnToServer(column, displayColumn);
     return 'revert';
