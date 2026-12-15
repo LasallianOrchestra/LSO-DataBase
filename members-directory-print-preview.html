@@ -2,610 +2,255 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>LSO Members Directory Print Preview • Portrait Portrait • Individual Selection</title>
+<title>LSO Members Directory — Print Preview (A4 Portrait, Standard Print)</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-  /* Portrait portrait: 8.5in x 13in, header 1.05in, footer 0.80in,
-     safe content margins: 1.30in top / 0.60in sides / 1.05in bottom */
-  @page { size: 8.5in 13in; margin: 0; }
+  /* Screen preview chrome for the standard A4 print preview.
+     The print document itself is built with the SAME standard every printable
+     document in the app uses (branding-print-fullbleed-v31.js):
+       - LSOBrand.printCss         → A4 portrait @page + shared heading/table look
+       - LSOBrand.printHeader      → .lso-document-heading block
+       - LSOBrand.printRuntimeScript → paginates onto official LSO template
+         sheets (210 × 297 mm) and calls window.print()
+     The directory content styles below mirror printCss() in
+     members-directory-print-v1.js — keep both in sync. */
   * { box-sizing: border-box; }
-  html, body { margin:0; padding:0; background:#e9efec; color:#17211d; font-family: Inter, Arial, Helvetica, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  body { width: 100%; min-width: 280px; }
+  html, body { margin: 0; padding: 0; }
 
-  /* Screen preview chrome */
   .screen-toolbar {
-    position: sticky; top:0; z-index:200;
-    display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;
-    padding: 12px 18px; background: #0b3d2e; color:#fff; border-bottom: 3px solid #c7a547;
+    position: sticky; top: 0; z-index: 200;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 12px 18px;
+    background: #0b3d2e; color: #fff; border-bottom: 3px solid #c7a547;
   }
-  .screen-toolbar h1 { margin:0; font-size:16px; letter-spacing:-0.01em; }
-  .screen-toolbar p { margin:2px 0 0; font-size:11px; color:#c9f5dc; }
-  .screen-toolbar .actions { display:flex; gap:8px; flex-wrap:wrap; }
-  .btn { display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:9px 14px; border-radius:10px; border:1px solid transparent; font-weight:800; font-size:12px; cursor:pointer; }
-  .btn-primary { background:#fff; color:#0b3d2e; border-color:#fff; }
-  .btn-secondary { background:rgba(255,255,255,0.12); color:#fff; border-color:rgba(255,255,255,0.22); }
-  .btn-gold { background:#e5c35d; color:#0b3d2e; border-color:#e5c35d; }
+  .screen-toolbar h1 { margin: 0; font-size: 16px; letter-spacing: -0.01em; font-family: Arial, Helvetica, sans-serif; }
+  .screen-toolbar p { margin: 2px 0 0; font-size: 11px; color: #c9f5dc; font-family: Arial, Helvetica, sans-serif; }
+  .screen-toolbar .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 9px 14px;
+    border-radius: 10px; border: 1px solid transparent; font-weight: 800; font-size: 12px;
+    cursor: pointer; font-family: Arial, Helvetica, sans-serif;
+  }
+  .btn-primary { background: #fff; color: #0b3d2e; border-color: #fff; }
+  .btn-secondary { background: rgba(255,255,255,0.12); color: #fff; border-color: rgba(255,255,255,0.22); }
   .btn:hover { transform: translateY(-1px); }
-  .btn:disabled { opacity:.5; cursor:not-allowed; transform:none; }
 
-  .preview-tabs { display:flex; gap:6px; padding:10px 14px; background:#fff; border-bottom:1px solid #dce9e4; flex-wrap:wrap; }
-  .preview-tab { min-height:36px; padding:8px 12px; border-radius:9px; border:1px solid #dce9e4; background:#f7fbf9; font-weight:800; font-size:11px; cursor:pointer; }
-  .preview-tab.active { background:#0b3d2e; color:#fff; border-color:#0b3d2e; }
-
-  .selection-bar {
-    display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
-    padding:10px 14px; background:#f4faf7; border-bottom:1px solid #dce9e4;
-  }
-  .selection-bar .sel-count { display:inline-flex; align-items:center; gap:8px; font-size:12px; font-weight:800; color:#0b3d2e; }
-  .selection-bar .sel-count strong { padding:3px 10px; border-radius:999px; background:#0b3d2e; color:#fff; }
-  .selection-bar .sel-tools { display:flex; gap:8px; flex-wrap:wrap; }
-  .sel-btn { min-height:34px; padding:6px 12px; border-radius:9px; border:1px solid #0b3d2e; background:#fff; color:#0b3d2e; font-weight:800; font-size:11px; cursor:pointer; }
-  .sel-btn.primary { background:#0b3d2e; color:#fff; }
-  .sel-btn:hover { transform:translateY(-1px); }
-
-  .preview-stage { padding: 18px; display:grid; place-items:start center; min-height: 100vh; }
-
-  /* The actual print document - portrait portrait */
-  .lso-print-document {
-    width: 8.5in; background:#fff; box-shadow: 0 18px 60px rgba(11,61,46,0.22);
-    position:relative; overflow:hidden;
+  #previewStage {
+    display: block; width: 100%; background: #fff; padding: 6mm 12mm 8mm;
+    box-shadow: 0 18px 60px rgba(11, 61, 46, 0.22); min-height: 100vh;
+    font-family: Arial, Helvetica, sans-serif;
   }
 
-  .lso-print-header { position: relative; height: 1.05in; background:#fff; border-bottom: 1.2px solid #0b3d2e; overflow:hidden; }
-  .lso-print-header img { width:100%; height:100%; object-fit: fill; display:block; }
-  .lso-print-footer { position: relative; height: 0.80in; background:#fff; border-top: 0.8px solid #c7a547; overflow:hidden; margin-top: 6mm; }
-  .lso-print-footer img { width:100%; height:100%; object-fit: fill; display:block; }
-  .lso-print-content { padding: 6mm 0.60in 4mm 0.60in; }
-
-  /* Document heading */
-  .mp-doc-head { text-align:center; padding: 6mm 5mm 5mm; margin: 0 0 5mm; border: 1px solid #0b3d2e; border-top: 3.5px solid #0b3d2e; border-bottom: 2px solid #c7a547; border-radius: 3mm; background: linear-gradient(180deg, #f7fbf9 0%, #ffffff 100%); }
-  .mp-doc-head h1 { margin:0; font-size: 15px; color:#0b3d2e; letter-spacing: -0.01em; line-height:1.2; }
-  .mp-doc-head .mp-subtitle { margin: 2mm 0 0; font-size: 10px; color:#135441; font-weight:700; letter-spacing:0.04em; text-transform:uppercase; }
-  .mp-doc-head .mp-meta { margin: 2.5mm 0 0; display:flex; flex-wrap:wrap; justify-content:center; gap: 3mm; font-size:7.4px; color:#5a7169; }
-  .mp-doc-head .mp-meta span { display:inline-flex; gap:1.2mm; }
-  .mp-doc-head .mp-meta strong { color:#0b3d2e; }
-  .mp-doc-head .mp-filters { margin-top: 3mm; padding: 2.5mm 3mm; border-radius: 2mm; background:#f2fcf7; border:1px solid #9db8ad; font-size:7px; color:#4c635a; text-align:left; line-height:1.5; }
-  .mp-doc-head .mp-filters b { color:#0b3d2e; }
-  .mp-doc-head .mp-note { margin-top:3mm; font-size:6.6px; color:#6c8079; line-height:1.45; }
-
-  /* Professional bordered summary table */
-  .mp-summary { margin: 0 0 6mm; border:1px solid #0b3d2e; border-radius: 2mm; overflow:hidden; background:#fff; }
-  .mp-summary-head { display:flex; justify-content:space-between; align-items:center; gap:3mm; padding: 3mm 4mm; background: linear-gradient(90deg, #0b3d2e 0%, #167055 100%); color:#fff; }
-  .mp-summary-head h3 { margin:0; font-size:10.5px; letter-spacing:0.02em; }
-  .mp-summary-head span { font-size:7px; background: rgba(255,255,255,0.18); padding: 1mm 2.5mm; border-radius:999px; white-space:nowrap; }
-  .mp-table { width:100%; border-collapse: collapse; font-size: 7.2px; }
-  .mp-table th, .mp-table td { border: 0.5pt solid #9db8ad; }
-  .mp-table thead th { background:#0b3d2e; color:#fff; font-size:6.6px; text-transform:uppercase; letter-spacing:0.05em; padding: 2.2mm 2mm; text-align:left; white-space:nowrap; }
-  .mp-table tbody td { padding: 2mm 2mm; vertical-align:top; line-height:1.35; }
-  .mp-table tbody td strong { color:#0b3d2e; font-size:7.4px; }
-  .mp-table tbody td small { display:block; color:#6c8079; font-size:6.1px; margin-top:0.5mm; }
-  .mp-table tbody tr:nth-child(even) td { background:#f4faf7; }
-  .mp-table tbody tr.row-unselected td { opacity:.45; }
-  .mp-table td.c-index, .mp-table th.c-index { text-align:center; font-weight:800; }
-  .mp-table tbody td.c-index { color:#0b3d2e; }
-  .mp-table .sel-col { width:8mm; text-align:center; }
-  .mp-table .sel-col input { width:4mm; height:4mm; accent-color:#0b3d2e; cursor:pointer; vertical-align:middle; }
-
-  /* Member record cards with professional bordered detail tables */
-  .mp-cards { display:grid; gap: 5mm; }
-  .mp-card { border:1px solid #0b3d2e; border-radius: 2.5mm; overflow:hidden; background:#fff; break-inside: avoid; page-break-inside: avoid; }
-  .mp-card-header { display:flex; justify-content:space-between; align-items:flex-start; gap:3mm; padding: 3.5mm 4mm; background: linear-gradient(135deg, #0b3d2e 0%, #135441 55%, #167055 100%); color:#fff; }
-  .mp-card-identity { display:flex; gap:3mm; align-items:flex-start; min-width:0; flex:1; }
-  .mp-avatar { width:12mm; height:12mm; border-radius: 2.5mm; background:#fff; color:#0b3d2e; display:grid; place-items:center; font-weight:900; font-size:4.5mm; flex:0 0 12mm; border: 0.6mm solid #c7a547; overflow:hidden; }
-  .mp-card-title { min-width:0; flex:1; }
-  .mp-card-title h2 { margin:0; font-size:11px; line-height:1.25; color:#fff; overflow-wrap: anywhere; }
-  .mp-card-title p { margin: 0.8mm 0 0; font-size:7px; color:#c9f5dc; line-height:1.35; overflow-wrap:anywhere; }
-  .mp-badges { display:flex; flex-wrap:wrap; gap:1.2mm; margin-top:1.8mm; }
-  .mp-badge { display:inline-flex; align-items:center; padding:0.7mm 2mm; border-radius:999px; font-size:6px; font-weight:800; letter-spacing:0.02em; line-height:1; border:0.25mm solid transparent; }
-  .badge-green { background:#dff7e9; color:#0d6c49; border-color:#8eb9a4; }
-  .badge-gold { background:#fff4cc; color:#7a5a00; border-color:#d4a017; }
-  .badge-blue { background:#e3eefc; color:#1e4a8a; border-color:#8aa8d6; }
-  .badge-gray { background:#edf1ef; color:#4b5c56; border-color:#b9c7c1; }
-  .mp-card-index { flex:0 0 auto; font-size:9px; font-weight:900; color:#e5c35d; background: rgba(0,0,0,0.18); border:1px solid rgba(229,195,93,0.35); padding:1.5mm 2.5mm; border-radius:999px; letter-spacing:0.04em; }
-
-  .mp-card-body { padding: 3.5mm 4mm; display:grid; gap:3mm; }
-  .mp-detail-table { width:100%; border-collapse: collapse; font-size:7.1px; break-inside: avoid; page-break-inside: avoid; }
-  .mp-detail-table th, .mp-detail-table td { border: 0.5pt solid #9db8ad; padding: 1.9mm 2.4mm; text-align:left; vertical-align:top; line-height:1.4; }
-  .mp-detail-table thead th { background:#0b3d2e; color:#fff; font-size:7.6px; text-transform:uppercase; letter-spacing:0.05em; font-weight:800; }
-  .mp-detail-table thead th .mp-sec-no { display:inline-grid; place-items:center; width:5mm; height:5mm; margin-right:2mm; border-radius:50%; background:#c7a547; color:#0b3d2e; font-size:3.8px; font-weight:900; vertical-align:middle; }
-  .mp-detail-table tbody th { width: 38%; background:#f1f7f4; color:#33544a; font-size:6.4px; text-transform:uppercase; letter-spacing:0.05em; font-weight:800; }
-  .mp-detail-table tbody td { color:#17211d; font-weight:600; overflow-wrap:anywhere; word-break:break-word; }
-  .mp-detail-table tbody tr:nth-child(even) td { background:#fcfefd; }
-
-  /* Signatory */
-  .mp-signatory { display:grid; grid-template-columns: 1fr 1fr; gap:12mm; margin-top:8mm; padding-top:5mm; border-top:0.4mm solid #0b3d2e; }
-  .mp-signatory > div { text-align:center; }
-  .mp-signatory .mp-sign-line { border-top:0.4mm solid #263b33; padding-top:2mm; margin-top:10mm; }
-  .mp-signatory strong { display:block; font-size:8px; color:#0b3d2e; }
-  .mp-signatory span { display:block; font-size:6px; color:#5a7169; text-transform:uppercase; letter-spacing:0.05em; margin-top:1mm; }
-
-  .mp-print-meta { margin-top:5mm; text-align:center; font-size:6.2px; color:#8aa89b; line-height:1.5; }
-  .mp-print-meta b { color:#0b3d2e; }
-
-  @media print {
-    html, body { background:#fff; }
-    .screen-toolbar, .preview-tabs, .selection-bar { display:none !important; }
-    .preview-stage { padding:0; background:#fff; display:block; }
-    .lso-print-document { width:8.5in; box-shadow:none; }
-    .lso-print-header { position: fixed; top:0; left:0; right:0; height:1.05in; }
-    .lso-print-footer { position: fixed; bottom:0; left:0; right:0; height:0.80in; margin-top:0; }
-    .lso-print-content { margin: 1.30in 0.60in 1.05in 0.60in; padding:0; }
-    .mp-table .sel-col { display:none; }
-    .mp-table tbody tr.row-unselected { display:none; }
-  }
-
-  @media (max-width: 920px) {
-    .preview-stage { padding: 8px; }
-    .lso-print-document { width: 100%; max-width: 8.5in; }
-  }
+  /* Directory-only content styles — mirror of members-directory-print-v1.js printCss() */
+  .mp-record-head{display:flex!important;justify-content:space-between;align-items:flex-start;gap:3mm;padding:2.6mm 3.5mm;margin:5mm 0 0;border:.4mm solid #45665a!important;border-top:1.1mm solid #0b3d2e!important;border-bottom:.65mm solid #c7a547!important;background:linear-gradient(180deg,#f7fbf9 0%,#fff 100%)!important;break-inside:avoid;page-break-inside:avoid}
+  .mp-record-identity{display:flex;gap:3mm;align-items:flex-start;min-width:0;flex:1}
+  .mp-record-title{min-width:0;flex:1}
+  .mp-record-title h2{margin:.4mm 0 0!important;font-size:12.5px!important;line-height:1.2!important;color:#0b3d2e!important;overflow-wrap:anywhere}
+  .mp-record-title p{margin:.8mm 0 0;font-size:7.4px;color:#52645c;line-height:1.35;overflow-wrap:anywhere}
+  .mp-avatar{width:11mm;height:11mm;border-radius:50%;background:#0b3d2e;color:#fff;display:grid;place-items:center;font-weight:900;font-size:4.2mm;flex:0 0 11mm;border:.7mm solid #c7a547;overflow:hidden}
+  .mp-badges{display:flex;flex-wrap:wrap;gap:1.2mm;margin-top:1.6mm}
+  .mp-badge{display:inline-flex;align-items:center;padding:.7mm 2mm;border-radius:999px;font-size:6.2px;font-weight:800;letter-spacing:.02em;line-height:1;border:.25mm solid transparent}
+  .badge-green{background:#dff7e9;color:#0d6c49;border-color:#8eb9a4}
+  .badge-gold{background:#fff4cc;color:#7a5a00;border-color:#d4a017}
+  .badge-blue{background:#e3eefc;color:#1e4a8a;border-color:#8aa8d6}
+  .badge-gray{background:#edf1ef;color:#4b5c56;border-color:#b9c7c1}
+  .mp-card-index{flex:0 0 auto;font-size:8.5px;font-weight:900;color:#0b3d2e;background:#fff4cc;border:1px solid #d4a017;padding:1.2mm 2.4mm;border-radius:999px;letter-spacing:.04em}
+  .mp-detail-table thead th{text-align:left!important}
+  .mp-sec-no{display:inline-grid;place-items:center;width:5mm;height:5mm;margin-right:2mm;border-radius:50%;background:#c7a547;color:#0b3d2e;font-size:4.2px;font-weight:900;vertical-align:middle}
+  .mp-detail-table tbody th,.mp-detail-table tbody td{text-align:left!important;vertical-align:top!important}
+  .mp-detail-table tbody th{width:36%}
+  .mp-table td small{display:block;color:#60766e;font-size:6.1px;margin-top:.5mm}
+  .mp-table td.c-index{text-align:center!important;font-weight:800;color:#0b3d2e}
+  .mp-signatory strong{display:block;font-size:9px;color:#0b3d2e}
+  .mp-signatory span{display:block;font-size:6.6px;color:#52645c;text-transform:uppercase;letter-spacing:.05em;margin-top:.8mm}
+  .mp-print-meta{margin-top:4mm;text-align:center;font-size:6.4px;color:#8aa89b;line-height:1.5}
+  .mp-print-meta b{color:#0b3d2e}
 </style>
 </head>
-<body>
+<body class="lso-print-portrait">
 
-<div class="screen-toolbar">
+<div class="screen-toolbar" id="previewToolbar">
   <div>
-    <h1>LSO Members Directory — Print Preview (Portrait 8.5" x 13" Portrait)</h1>
-    <p>Official header 1.05in / footer 0.80in • Safe margins 1.30 / 0.60 / 1.05in • Individual selection • Professional bordered tables</p>
+    <h1>Members Directory — Print Preview (A4 Portrait)</h1>
+    <p>Standard print • Official LSO template sheets (210 × 297 mm) • Same preview as every printable document • Individual selection in the app</p>
   </div>
   <div class="actions">
-    <button class="btn btn-secondary" onclick="switchStage('Membership Period')">Membership</button>
-    <button class="btn btn-secondary" onclick="switchStage('Probationary Period')">Probationary</button>
-    <button class="btn btn-secondary" onclick="switchStage('Trainee Period')">Trainee</button>
-    <button class="btn btn-primary" id="printBtn" onclick="window.print()">Print / Save as PDF</button>
+    <button class="btn btn-secondary" type="button" onclick="window.close()">Close</button>
+    <button class="btn btn-primary" type="button" id="previewPrint">Print / Save as PDF</button>
   </div>
 </div>
 
-<div class="preview-tabs" id="previewTabs">
-  <button class="preview-tab active" data-stage="Membership Period" onclick="switchStage('Membership Period')">Membership Period <span id="cnt-membership">3</span></button>
-  <button class="preview-tab" data-stage="Probationary Period" onclick="switchStage('Probationary Period')">Probationary Period <span id="cnt-probationary">2</span></button>
-  <button class="preview-tab" data-stage="Trainee Period" onclick="switchStage('Trainee Period')">Trainee Period <span id="cnt-trainee">2</span></button>
-</div>
+<div id="previewStage">
+  <!-- Standard document heading — identical markup to LSOBrand.printHeader() -->
+  <section class="header head lso-document-heading">
+    <div class="lso-document-heading-main">
+      <h1>Official Members Directory</h1>
+      <div class="sub id lso-document-subtitle">Lasallian Symphony Orchestra • Membership Period • A4 Portrait (210 × 297 mm)</div>
+      <span class="badge lso-document-badge">Membership Period</span>
+    </div>
+    <div class="sub id lso-document-meta">Generated: Dec 5, 2026 • By: Membership Officer • Records: 3</div>
+  </section>
 
-<div class="selection-bar">
-  <div class="sel-count"><strong id="selCount">3 selected</strong><span id="selTotal">of 3 listed • Membership Period</span></div>
-  <div class="sel-tools">
-    <button class="sel-btn" onclick="selectAll(true)">Select All</button>
-    <button class="sel-btn" onclick="selectAll(false)">Clear</button>
-    <button class="sel-btn primary" onclick="window.print()">Print Selected</button>
+  <div class="report-note">
+    <strong>Print Scope:</strong> All Listed • 3 records<br>
+    <strong>Filters Applied:</strong> Search: None • Status: All • Orchestra Section: All • Position: All<br>
+    <strong>Coverage:</strong> Membership Period only • Sorted by Full Name (A-Z)<br>
+    <strong>Fields:</strong> All information as indicated in System Management (Personal, Academic, Organization, Membership Timeline, Record Notes) including profile photo, quality score, and remarks.<br>
+    <strong>Format:</strong> A4 Portrait (210 × 297 mm) on the official LSO template (safe area 12 mm sides / 48 mm top / 30 mm bottom), automatically paginated. For professional output, enable <b>Background graphics</b> in the browser print dialog.
   </div>
-</div>
 
-<div class="preview-stage">
-  <div class="lso-print-document" id="printDocument">
-    <div class="lso-print-header"><img src="lso-official-header.png" alt="LSO Official Header"></div>
-    <div class="lso-print-content" id="printContent"></div>
-    <div class="lso-print-footer"><img src="lso-official-footer.png" alt="LSO Official Footer"></div>
-  </div>
-</div>
+  <div class="section-title"><h2>Directory Summary • Membership Period • 3 records</h2></div>
 
-<script>
-const sampleMembers = {
-  "Membership Period": [
-    {
-      fullName: "Juan Dela Cruz",
-      membershipId: "LSO-2023-001",
-      studentNumber: "2021-12345",
-      age: "21",
-      birthdate: "2003-05-14",
-      sex: "Male",
-      homeAddress: "123 Anahaw St., Dasmariñas City, Cavite, Philippines 4114",
-      outlook: "juan.delacruz@dlsud.edu.ph",
-      college: "College of Liberal Arts and Communication",
-      course: "AB Communication",
-      yearLevel: "3rd Year",
-      section: "COM-31",
-      cys: "CLAC / AB Communication / 3rd Year - COM-31",
-      academicStatus: "Regular",
-      organizationPosition: "Executive Board",
-      organizationRole: "President",
-      memberStatus: "Active",
-      membershipStage: "Regular Member",
-      periodGroup: "Membership Period",
-      stageNotes: "Audition passed with distinction. Assigned as section leader for String. Excellent leadership record.",
-      orchestraSection: "String",
-      primaryInstrument: "Violin",
-      traineeStartDate: "2022-08-15",
-      probationaryStartDate: "2022-11-10",
-      probationarySkipped: false,
-      regularMemberDate: "2023-02-20",
-      dateRegistered: "2022-08-10",
-      lastProfileReview: "2024-08-01",
-      reviewStatus: "Current",
-      recordQuality: "96",
-      remarks: "Active officer, 100% attendance for 1st Semester 2024. Qualified for contract generation.",
-      profilePhoto: ""
-    },
-    {
-      fullName: "Maria Clara Santos",
-      membershipId: "LSO-2023-045",
-      studentNumber: "2022-67890",
-      age: "20",
-      birthdate: "2004-02-22",
-      sex: "Female",
-      homeAddress: "456 Sampaguita Ave., Imus City, Cavite",
-      outlook: "maria.santos@dlsud.edu.ph",
-      college: "College of Engineering, Architecture and Technology",
-      course: "BS Architecture",
-      yearLevel: "2nd Year",
-      section: "ARC-22",
-      cys: "CEAT / BS Architecture / 2nd Year - ARC-22",
-      academicStatus: "Regular",
-      organizationPosition: "Member",
-      organizationRole: "Section Leader - Woodwinds",
-      memberStatus: "Active",
-      membershipStage: "Regular Member",
-      periodGroup: "Membership Period",
-      stageNotes: "Promoted after exemplary probationary performance. Woodwind specialist.",
-      orchestraSection: "Woodwinds",
-      primaryInstrument: "Flute",
-      traineeStartDate: "2022-09-01",
-      probationaryStartDate: "2023-01-05",
-      probationarySkipped: false,
-      regularMemberDate: "2023-05-15",
-      dateRegistered: "2022-08-28",
-      lastProfileReview: "2024-07-20",
-      reviewStatus: "Current",
-      recordQuality: "92",
-      remarks: "Consistent performer, handles sectional rehearsals.",
-      profilePhoto: ""
-    },
-    {
-      fullName: "Antonio Reyes",
-      membershipId: "LSO-2022-089",
-      studentNumber: "2020-11223",
-      age: "22",
-      birthdate: "2002-11-30",
-      sex: "Male",
-      homeAddress: "789 Molave St., General Trias, Cavite",
-      outlook: "antonio.reyes@dlsud.edu.ph",
-      college: "College of Business Administration and Accountancy",
-      course: "BS Management Accounting",
-      yearLevel: "4th Year",
-      section: "MA-41",
-      cys: "CBAA / BS Management Accounting / 4th Year - MA-41",
-      academicStatus: "Graduating",
-      organizationPosition: "Member",
-      organizationRole: "Treasurer Assistant",
-      memberStatus: "Active",
-      membershipStage: "Regular Member",
-      periodGroup: "Membership Period",
-      stageNotes: "Senior member, graduating this semester. Eligible for alumni transition.",
-      orchestraSection: "Percussion",
-      primaryInstrument: "Snare Drum",
-      traineeStartDate: "2021-08-20",
-      probationaryStartDate: "2021-11-15",
-      probationarySkipped: false,
-      regularMemberDate: "2022-03-10",
-      dateRegistered: "2021-08-18",
-      lastProfileReview: "2024-06-15",
-      reviewStatus: "For Review",
-      recordQuality: "88",
-      remarks: "Needs final clearance for graduation. Instrument returned.",
-      profilePhoto: ""
-    }
-  ],
-  "Probationary Period": [
-    {
-      fullName: "Sofia Lim",
-      membershipId: "LSO-2024-012",
-      studentNumber: "2023-33445",
-      age: "19",
-      birthdate: "2005-07-08",
-      sex: "Female",
-      homeAddress: "321 Yakal St., Bacoor City, Cavite",
-      outlook: "sofia.lim@dlsud.edu.ph",
-      college: "College of Science",
-      course: "BS Psychology",
-      yearLevel: "1st Year",
-      section: "PSY-11",
-      cys: "COS / BS Psychology / 1st Year - PSY-11",
-      academicStatus: "Regular",
-      organizationPosition: "Member",
-      organizationRole: "Trainee - Brass",
-      memberStatus: "Active",
-      membershipStage: "Probationary",
-      periodGroup: "Probationary Period",
-      stageNotes: "Completed trainee duty hours (First Sem). Under evaluation for Membership.",
-      orchestraSection: "Brass",
-      primaryInstrument: "Trumpet",
-      traineeStartDate: "2023-08-20",
-      probationaryStartDate: "2024-01-10",
-      probationarySkipped: false,
-      regularMemberDate: "",
-      dateRegistered: "2023-08-18",
-      lastProfileReview: "2024-08-10",
-      reviewStatus: "Current",
-      recordQuality: "84",
-      remarks: "80% attendance, pending 10 hrs duty for completion.",
-      profilePhoto: ""
-    },
-    {
-      fullName: "Miguel Torres",
-      membershipId: "LSO-2024-018",
-      studentNumber: "2023-55667",
-      age: "20",
-      birthdate: "2004-09-12",
-      sex: "Male",
-      homeAddress: "654 Narra St., Dasmariñas, Cavite",
-      outlook: "miguel.torres@dlsud.edu.ph",
-      college: "College of Education",
-      course: "BSEd Music",
-      yearLevel: "2nd Year",
-      section: "BSEd-21",
-      cys: "COEd / BSEd Music / 2nd Year - BSEd-21",
-      academicStatus: "Regular",
-      organizationPosition: "Member",
-      organizationRole: "Probationary - Piano",
-      memberStatus: "Active",
-      membershipStage: "Probationary",
-      periodGroup: "Probationary Period",
-      stageNotes: "Direct entry to probationary after audition. Fast-track candidate.",
-      orchestraSection: "Piano",
-      primaryInstrument: "Piano",
-      traineeStartDate: "2023-09-01",
-      probationaryStartDate: "2023-09-01",
-      probationarySkipped: false,
-      regularMemberDate: "",
-      dateRegistered: "2023-08-30",
-      lastProfileReview: "2024-08-12",
-      reviewStatus: "Current",
-      recordQuality: "90",
-      remarks: "Excellent musicality, accompanist for String section.",
-      profilePhoto: ""
-    }
-  ],
-  "Trainee Period": [
-    {
-      fullName: "Andrea Bautista",
-      membershipId: "LSO-2024-102",
-      studentNumber: "2024-00123",
-      age: "18",
-      birthdate: "2006-03-15",
-      sex: "Female",
-      homeAddress: "987 Acacia St., Silang, Cavite",
-      outlook: "andrea.bautista@dlsud.edu.ph",
-      college: "College of Liberal Arts and Communication",
-      course: "AB Communication",
-      yearLevel: "1st Year",
-      section: "COM-11",
-      cys: "CLAC / AB Communication / 1st Year - COM-11",
-      academicStatus: "Regular",
-      organizationPosition: "Member",
-      organizationRole: "Trainee - String",
-      memberStatus: "Active",
-      membershipStage: "Trainee",
-      periodGroup: "Trainee Period",
-      stageNotes: "New recruit, audition scheduled Aug 2024. Needs orientation.",
-      orchestraSection: "String",
-      primaryInstrument: "Viola",
-      traineeStartDate: "2024-08-15",
-      probationaryStartDate: "",
-      probationarySkipped: false,
-      regularMemberDate: "",
-      dateRegistered: "2024-08-14",
-      lastProfileReview: "2024-08-14",
-      reviewStatus: "Current",
-      recordQuality: "72",
-      remarks: "New trainee, duty hours tracking started.",
-      profilePhoto: ""
-    },
-    {
-      fullName: "Carlos Mendoza",
-      membershipId: "LSO-2024-115",
-      studentNumber: "2024-00456",
-      age: "19",
-      birthdate: "2005-12-05",
-      sex: "Male",
-      homeAddress: "147 Mahogany St., Dasmariñas, Cavite",
-      outlook: "carlos.mendoza@dlsud.edu.ph",
-      college: "College of Criminal Justice Education",
-      course: "BS Criminology",
-      yearLevel: "1st Year",
-      section: "CRIM-12",
-      cys: "CCJE / BS Criminology / 1st Year - CRIM-12",
-      academicStatus: "Regular",
-      organizationPosition: "Member",
-      organizationRole: "Trainee - Percussion",
-      memberStatus: "Active",
-      membershipStage: "Trainee",
-      periodGroup: "Trainee Period",
-      stageNotes: "Skipped probationary planned due to prior band experience.",
-      orchestraSection: "Percussion",
-      primaryInstrument: "Bass Drum",
-      traineeStartDate: "2024-08-10",
-      probationaryStartDate: "",
-      probationarySkipped: true,
-      regularMemberDate: "",
-      dateRegistered: "2024-08-09",
-      lastProfileReview: "2024-08-09",
-      reviewStatus: "Current",
-      recordQuality: "68",
-      remarks: "Candidate for direct promotion to Membership after trainee evaluation.",
-      profilePhoto: ""
-    }
-  ]
-};
+  <table class="mp-table">
+    <thead><tr><th>#</th><th>Member / IDs</th><th>Section / Instrument</th><th>Program / Year</th><th>Organization</th><th>Status</th><th>Quality</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="c-index">1</td>
+        <td><strong>Juan Dela Cruz</strong><small>LSO-2023-001 • 2021-12345</small></td>
+        <td>String<small>Violin</small></td>
+        <td>AB Communication<small>3rd Year COM-31</small></td>
+        <td>President<small>Executive Board</small></td>
+        <td>Active</td>
+        <td class="c-index">96%</td>
+      </tr>
+      <tr>
+        <td class="c-index">2</td>
+        <td><strong>Maria Clara Santos</strong><small>LSO-2023-045 • 2022-67890</small></td>
+        <td>Woodwinds<small>Flute</small></td>
+        <td>BS Architecture<small>2nd Year ARC-22</small></td>
+        <td>Section Leader<small>Woodwinds</small></td>
+        <td>Active</td>
+        <td class="c-index">92%</td>
+      </tr>
+      <tr>
+        <td class="c-index">3</td>
+        <td><strong>Jose Rizal Reyes</strong><small>LSO-2023-078 • 2021-54321</small></td>
+        <td>Brass<small>Trumpet</small></td>
+        <td>BS Business Management<small>4th Year BM-41</small></td>
+        <td>Member<small>Vice President</small></td>
+        <td>Active</td>
+        <td class="c-index">89%</td>
+      </tr>
+    </tbody>
+  </table>
 
-let currentStage = 'Membership Period';
-const selectedByIndex = {
-  'Membership Period': new Set([0, 1, 2]),
-  'Probationary Period': new Set([0, 1]),
-  'Trainee Period': new Set([0, 1])
-};
-
-function safeText(v){ return String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c])); }
-function dateLabel(v){ if(!v) return '—'; const d=new Date(v+'T00:00:00'); if(isNaN(d)) return v; return new Intl.DateTimeFormat('en-PH',{year:'numeric',month:'short',day:'numeric'}).format(d); }
-
-function memberRecordTable(member, i){
-  const sections = [
-    { name:'Personal Information', no:'01', rows:[
-      ['Full Name', member.fullName],
-      ['Membership ID', member.membershipId],
-      ['Student Number', member.studentNumber],
-      ['Age', member.age],
-      ['Birthdate', dateLabel(member.birthdate)],
-      ['Sex', member.sex],
-      ['Home Address', member.homeAddress],
-      ['DLSUD Outlook', member.outlook]
-    ]},
-    { name:'Academic Information', no:'02', rows:[
-      ['College', member.college],
-      ['Course', member.course],
-      ['Year Level', member.yearLevel],
-      ['Section', member.section],
-      ['CYS', member.cys],
-      ['Academic Status', member.academicStatus]
-    ]},
-    { name:'Organization Information', no:'03', rows:[
-      ['Position in Organization', member.organizationPosition],
-      ['Specific Organization Role', member.organizationRole],
-      ['Member Status', member.memberStatus],
-      ['Membership Stage', member.membershipStage],
-      ['Current Period Group', member.periodGroup],
-      ['Orchestra Section', member.orchestraSection],
-      ['Primary Instrument', member.primaryInstrument],
-      ['Stage Notes', member.stageNotes]
-    ]},
-    { name:'Membership Timeline', no:'04', rows:[
-      ['Trainee Period Start', dateLabel(member.traineeStartDate)],
-      ['Probationary Period Start', member.probationarySkipped ? 'Skipped' : dateLabel(member.probationaryStartDate)],
-      ['Probationary Skipped', member.probationarySkipped ? 'Yes' : 'No'],
-      ['Membership Period Start', dateLabel(member.regularMemberDate)],
-      ['Date Registered', dateLabel(member.dateRegistered)],
-      ['Last Profile Review', dateLabel(member.lastProfileReview)],
-      ['Review Status', member.reviewStatus],
-      ['Record Quality', member.recordQuality ? member.recordQuality+'%' : '—']
-    ]},
-    { name:'Record Notes', no:'05', rows:[
-      ['Remarks / Notes', member.remarks]
-    ]}
-  ];
-
-  const tablesHtml = sections.map(sec =>
-    `<table class="mp-detail-table"><thead><tr><th colspan="2"><span class="mp-sec-no">${sec.no}</span>${safeText(sec.name)}</th></tr></thead><tbody>${
-      sec.rows.map(([label, val]) => `<tr><th scope="row">${safeText(label)}</th><td>${safeText(val||'—')}</td></tr>`).join('')
-    }</tbody></table>`
-  ).join('');
-
-  const badgeClass = member.periodGroup==='Membership Period' ? 'badge-green' : member.periodGroup==='Probationary Period' ? 'badge-gold' : 'badge-blue';
-  const initials = String(member.fullName||'M').split(' ').slice(0,2).map(s=>s[0]).join('').toUpperCase();
-
-  return `<article class="mp-card">
-    <header class="mp-card-header">
-      <div class="mp-card-identity">
-        <div class="mp-avatar">${safeText(initials)}</div>
-        <div class="mp-card-title">
-          <h2>${safeText(member.fullName)}</h2>
-          <p>${safeText(member.membershipId)} • ${safeText(member.studentNumber)} • ${safeText(member.orchestraSection)} • ${safeText(member.primaryInstrument)}</p>
-          <div class="mp-badges">
-            <span class="mp-badge ${badgeClass}">${safeText(member.periodGroup)}</span>
-            <span class="mp-badge badge-gray">${safeText(member.memberStatus)}</span>
-            <span class="mp-badge badge-gray">Quality: ${safeText(member.recordQuality)}%</span>
-            <span class="mp-badge badge-gray">${safeText(member.organizationPosition)}${member.organizationRole ? ' • '+safeText(member.organizationRole) : ''}</span>
-          </div>
+  <header class="mp-record-head">
+    <div class="mp-record-identity">
+      <div class="mp-avatar">JD</div>
+      <div class="mp-record-title">
+        <h2>Juan Dela Cruz</h2>
+        <p>LSO-2023-001 • 2021-12345 • String • Violin</p>
+        <div class="mp-badges">
+          <span class="mp-badge badge-green">Membership Period</span>
+          <span class="mp-badge badge-gray">Active</span>
+          <span class="mp-badge badge-gray">Quality: 96%</span>
+          <span class="mp-badge badge-gray">President • Executive Board</span>
         </div>
       </div>
-      <div class="mp-card-index">#${String(i+1).padStart(3,'0')}</div>
-    </header>
-    <div class="mp-card-body">${tablesHtml}</div>
-  </article>`;
-}
-
-function selectedMembers(stage){
-  const members = sampleMembers[stage] || [];
-  const sel = selectedByIndex[stage] || new Set();
-  return members.filter((_, idx) => sel.has(idx));
-}
-
-function scopeLabel(stage){
-  const total = (sampleMembers[stage]||[]).length;
-  const count = selectedMembers(stage).length;
-  return count === total
-    ? `All Listed • ${count} record${count===1?'':'s'}`
-    : `Selected Members • ${count} of ${total} listed`;
-}
-
-function renderStage(stage){
-  currentStage = stage;
-  const members = sampleMembers[stage] || [];
-  const sel = selectedByIndex[stage] || new Set();
-  const chosen = selectedMembers(stage);
-  const today = new Date();
-  const dateStr = new Intl.DateTimeFormat('en-PH',{year:'numeric',month:'long',day:'numeric'}).format(today);
-
-  document.getElementById('selCount').textContent = `${chosen.length} selected`;
-  document.getElementById('selTotal').textContent = `of ${members.length} listed • ${stage}`;
-  document.getElementById('printBtn').disabled = chosen.length === 0;
-
-  const summaryRows = members.map((m,i)=>{
-    const isSel = sel.has(i);
-    return `<tr class="${isSel?'':'row-unselected'}"><td class="sel-col"><input type="checkbox" data-idx="${i}" ${isSel?'checked':''} aria-label="Select ${safeText(m.fullName)}"></td><td class="c-index">${i+1}</td><td><strong>${safeText(m.fullName)}</strong><small>${safeText(m.membershipId)} • ${safeText(m.studentNumber)}</small></td><td>${safeText(m.orchestraSection)}<small>${safeText(m.primaryInstrument)}</small></td><td>${safeText(m.course||m.college)}<small>${safeText(m.yearLevel)} ${safeText(m.section)}</small></td><td>${safeText(m.organizationPosition)}<small>${safeText(m.organizationRole)}</small></td><td>${safeText(m.memberStatus)}</td><td class="c-index">${safeText(m.recordQuality)}%</td></tr>`;
-  }).join('');
-
-  document.getElementById('printContent').innerHTML = `
-    <header class="mp-doc-head">
-      <h1>LASALLIAN SYMPHONY ORCHESTRA</h1>
-      <div class="mp-subtitle">Official Members Directory • ${safeText(stage)} • Portrait (8.5" x 13") Portrait</div>
-      <div class="mp-meta">
-        <span><strong>Generated:</strong> ${safeText(dateStr)}</span>
-        <span><strong>By:</strong> Administrator</span>
-        <span><strong>Records:</strong> ${chosen.length}</span>
-        <span><strong>Paper:</strong> Portrait 8.5" x 13" Portrait</span>
-      </div>
-      <div class="mp-filters">
-        <b>Print Scope:</b> ${safeText(scopeLabel(stage))}<br>
-        <b>Filters Applied:</b> Search: None • Status: All • Orchestra Section: All • Position: All<br>
-        <b>Coverage:</b> ${safeText(stage)} only • Sorted by Full Name (A-Z)<br>
-        <b>Fields:</b> All information as indicated in System Management (Personal, Academic, Organization, Membership Timeline, Record Notes) including profile photo, quality score, and remarks.<br>
-        <b>Paper Size:</b> Portrait 8.5" x 13" (215.9mm x 330.2mm) portrait — official LSO header (1.05in) &amp; footer (0.80in) on every page, safe content margins 1.30in top / 0.60in sides / 1.05in bottom
-      </div>
-      <div class="mp-note">This document uses the official LSO header (1.05in) and footer (0.80in). For professional output, enable <b>Background graphics</b> and set <b>Margins: None</b> in the browser print dialog. Unchecked rows are excluded from the detailed records and hidden when printing.</div>
-    </header>
-
-    <section class="mp-summary">
-      <div class="mp-summary-head"><h3>Directory Summary • ${safeText(stage)}</h3><span>${chosen.length} of ${members.length} selected • Portrait Portrait</span></div>
-      <div class="mp-table-wrap"><table class="mp-table"><thead><tr><th class="sel-col">✓</th><th class="c-index">#</th><th>Member / IDs</th><th>Section / Instrument</th><th>Program / Year</th><th>Organization</th><th>Status</th><th class="c-index">Quality</th></tr></thead><tbody>${summaryRows}</tbody></table></div>
-    </section>
-
-    <section class="mp-cards">
-      ${chosen.map((m)=>memberRecordTable(m, members.indexOf(m))).join('') || '<div class="mp-summary"><div class="mp-summary-head"><h3>No records selected</h3><span>0</span></div><div style="padding:6mm; font-size:8px; color:#6c8079;">Tick at least one checkbox in the summary table above to include that member in the official document.</div></div>'}
-    </section>
-
-    <section class="mp-signatory">
-      <div><div class="mp-sign-line"><strong>Juan Dela Cruz</strong><span>Prepared By / EVP for Membership</span></div></div>
-      <div><div class="mp-sign-line"><strong></strong><span>Authorized Officer / President</span></div></div>
-    </section>
-
-    <div class="mp-print-meta">
-      <b>Lasallian Symphony Orchestra</b> • Official Members Directory • ${safeText(stage)} • Generated ${safeText(dateStr)} • ${chosen.length} record${chosen.length===1?'':'s'}<br>
-      This is a system-generated document containing all member information as indicated in System Management. Keep confidential.<br>
-      Paper: Portrait (8.5" x 13" / 215.9mm x 330.2mm) Portrait • Official Header &amp; Footer • LSO Database System
     </div>
-  `;
+    <div class="mp-card-index">#001</div>
+  </header>
 
-  document.querySelectorAll('#printContent .mp-table tbody input[type="checkbox"]').forEach(box=>{
-    box.addEventListener('change', ()=>{
-      const idx = Number(box.getAttribute('data-idx'));
-      const set = selectedByIndex[currentStage];
-      if (box.checked) set.add(idx); else set.delete(idx);
-      renderStage(currentStage);
+  <table class="mp-detail-table">
+    <thead><tr><th colspan="2"><span class="mp-sec-no">01</span>Personal Information</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Full Name</th><td>Juan Dela Cruz</td></tr>
+      <tr><th scope="row">Membership ID</th><td>LSO-2023-001</td></tr>
+      <tr><th scope="row">Student Number</th><td>2021-12345</td></tr>
+      <tr><th scope="row">Age</th><td>21</td></tr>
+      <tr><th scope="row">Birthdate</th><td>May 14, 2003</td></tr>
+      <tr><th scope="row">Sex</th><td>Male</td></tr>
+      <tr><th scope="row">Home Address</th><td>123 Anahaw St., Dasmariñas City, Cavite, Philippines 4114</td></tr>
+      <tr><th scope="row">DLSUD Outlook</th><td>juan.delacruz@dlsud.edu.ph</td></tr>
+    </tbody>
+  </table>
+
+  <table class="mp-detail-table">
+    <thead><tr><th colspan="2"><span class="mp-sec-no">02</span>Academic Information</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">College</th><td>College of Liberal Arts and Communication</td></tr>
+      <tr><th scope="row">Course</th><td>AB Communication</td></tr>
+      <tr><th scope="row">Year Level</th><td>3rd Year</td></tr>
+      <tr><th scope="row">Section</th><td>COM-31</td></tr>
+      <tr><th scope="row">CYS</th><td>CLAC / AB Communication / 3rd Year - COM-31</td></tr>
+      <tr><th scope="row">Academic Status</th><td>Regular</td></tr>
+    </tbody>
+  </table>
+
+  <table class="mp-detail-table">
+    <thead><tr><th colspan="2"><span class="mp-sec-no">03</span>Organization Information</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Position in Organization</th><td>Executive Board</td></tr>
+      <tr><th scope="row">Specific Organization Role</th><td>President</td></tr>
+      <tr><th scope="row">Member Status</th><td>Active</td></tr>
+      <tr><th scope="row">Membership Stage</th><td>Regular Member</td></tr>
+      <tr><th scope="row">Current Period Group</th><td>Membership Period</td></tr>
+      <tr><th scope="row">Stage Notes</th><td>Audition passed with distinction. Assigned as section leader for String. Excellent leadership record.</td></tr>
+      <tr><th scope="row">Orchestra Section</th><td>String</td></tr>
+      <tr><th scope="row">Primary Instrument</th><td>Violin</td></tr>
+    </tbody>
+  </table>
+
+  <table class="mp-detail-table">
+    <thead><tr><th colspan="2"><span class="mp-sec-no">04</span>Membership Timeline</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Trainee Period Start</th><td>Aug 15, 2022</td></tr>
+      <tr><th scope="row">Probationary Period Start</th><td>Nov 10, 2022</td></tr>
+      <tr><th scope="row">Probationary Skipped</th><td>No</td></tr>
+      <tr><th scope="row">Membership Period Start</th><td>Feb 20, 2023</td></tr>
+      <tr><th scope="row">Date Registered</th><td>Aug 10, 2022</td></tr>
+      <tr><th scope="row">Last Profile Review</th><td>Aug 1, 2024</td></tr>
+      <tr><th scope="row">Review Status</th><td>Current</td></tr>
+      <tr><th scope="row">Record Quality</th><td>96%</td></tr>
+    </tbody>
+  </table>
+
+  <table class="mp-detail-table">
+    <thead><tr><th colspan="2"><span class="mp-sec-no">05</span>Record Notes</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Remarks / Notes</th><td>Active officer, 100% attendance for 1st Semester 2024. Qualified for contract generation.</td></tr>
+    </tbody>
+  </table>
+
+  <div class="sign mp-signatory">
+    <div><strong>Membership Officer</strong><span>Prepared By / Membership Officer</span></div>
+    <div><strong>&nbsp;</strong><span>Authorized Officer / President</span></div>
+  </div>
+
+  <div class="mp-print-meta">
+    <b>Lasallian Symphony Orchestra</b> • Official Members Directory • Membership Period • Generated Dec 5, 2026 • 3 records<br>
+    This is a system-generated document containing all member information as indicated in System Management. Keep confidential.<br>
+    Paper: A4 Portrait (210 × 297 mm) • Official LSO template • LSO Database System
+  </div>
+</div>
+
+<script src="branding-print-fullbleed-v31.js"></script>
+<script>
+  (function () {
+    'use strict';
+    // Inject the app-wide standard print styles (A4 + official template pagination).
+    var standardStyle = document.createElement('style');
+    standardStyle.textContent = (window.LSOBrand && window.LSOBrand.printCss) || '@page{size:A4 portrait;margin:0}';
+    document.head.appendChild(standardStyle);
+
+    document.getElementById('previewPrint').addEventListener('click', function () {
+      // The standard runtime paginates direct body children: unwrap the screen
+      // chrome first so only document content remains, then run the standard.
+      var toolbar = document.getElementById('previewToolbar');
+      var stage = document.getElementById('previewStage');
+      if (toolbar) toolbar.remove();
+      if (stage) {
+        while (stage.firstChild) document.body.insertBefore(stage.firstChild, stage);
+        stage.remove();
+      }
+      var runtime = window.LSOBrand && window.LSOBrand.printRuntimeScript;
+      var source = String(runtime || '').replace(/^\s*<script>/, '').replace(/<\/script>\s*$/, '');
+      if (!source) { window.print(); return; }
+      var script = document.createElement('script');
+      script.textContent = source;
+      document.body.appendChild(script);
     });
-  });
-
-  document.querySelectorAll('.preview-tab').forEach(btn=>{
-    btn.classList.toggle('active', btn.dataset.stage===stage);
-  });
-}
-
-function switchStage(stage){ renderStage(stage); }
-
-function selectAll(on){
-  const members = sampleMembers[currentStage] || [];
-  selectedByIndex[currentStage] = new Set(on ? members.map((_, i)=>i) : []);
-  renderStage(currentStage);
-}
-
-renderStage('Membership Period');
+  })();
 </script>
 
 </body>
