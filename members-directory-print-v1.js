@@ -1,46 +1,38 @@
 /**
- * Members Directory Print v2 - Official LSO Portrait Print with Individual Selection
- * -------------------------------------------------------------------------------
+ * Members Directory Print v3 - Standard LSO A4 Print with Individual Selection
+ * ----------------------------------------------------------------------------
  * Prints members' information for the active directory stage
  * (Membership Period, Probationary Period, Trainee Period) as indicated
- * in system management, using official LSO header and footer,
- * portrait portrait paper (8.5" x 13" / Folio).
+ * in system management.
  *
- * v2 upgrades over v1:
+ * v3: the Print Directory now uses the SAME standard print preview as every
+ * other printable document in the app (member record, attendance reports,
+ * duty hours reports, certification — see branding-print-fullbleed-v31.js):
+ *   - LSOBrand.printCss        → A4 portrait @page + shared heading/table look
+ *   - LSOBrand.printHeader     → the official .lso-document-heading block
+ *   - LSOBrand.printRuntimeScript → paginates content onto full-bleed official
+ *     LSO template sheets (210 × 297 mm, safe area 12/12/48/30 mm), then
+ *     calls window.print()
+ * Content blocks are emitted flat (record heads + one table per section as
+ * direct body children) so the standard paginator can split long tables
+ * across pages without clipping.
+ *
+ * v2 upgrades retained:
  * - Individual member selection via checkbox column in the directory table
  * - Per-row print button (print a single member's official record)
  * - Selection modal: choose exactly which filtered members to print
- * - Portrait 8.5in x 13in portrait layout with safe inch margins:
- *     header 1.05in / footer 0.80in
- *     content margins: top 1.30in, sides 0.60in, bottom 1.05in
- * - Professional bordered tables for the summary and every detail section
- *
- * Professional layout:
- * - Official header/footer on every page (fixed repeat)
- * - Portrait @page size (8.5in x 13in portrait)
- * - Each member record includes all system management fields
- * - Profile photo, personal, academic, organization, timeline, remarks
- * - Summary table at start, paginated detailed record tables
  * - Respects current filters and active tab; selection refines the scope
  *
- * Dependencies: LSOBrand (optional), LSO_OFFICIAL_PDF_ASSETS (optional), LSOApp.getMembers()
+ * Dependencies: LSOBrand (standard print), LSOApp.getMembers()
  */
 
 (() => {
   'use strict';
 
   // ---------------------------------------------------------------------------
-  // Portrait portrait geometry (all values in inches for print safety)
+  // Paper: the app-wide standard format (A4 portrait, official template sheets)
   // ---------------------------------------------------------------------------
-  const PAPER_WIDTH_IN = 8.5;
-  const PAPER_HEIGHT_IN = 13;
-  const HEADER_HEIGHT_IN = 1.05;
-  const FOOTER_HEIGHT_IN = 0.80;
-  // Safe content margins clear the fixed header/footer with breathing room.
-  const MARGIN_TOP_IN = 1.30;
-  const MARGIN_SIDE_IN = 0.60;
-  const MARGIN_BOTTOM_IN = 1.05;
-  const PAPER_LABEL = 'Portrait (8.5" x 13")';
+  const PAPER_LABEL = 'A4 Portrait (210 × 297 mm)';
 
   const STAGE_IDS = {
     'Membership Period': 'memberListMode',
@@ -189,23 +181,6 @@
     return getFilteredMembersForPrint().filter(m => selectedIds.has(String(m.id)));
   }
 
-  function getOfficialAssetDataUri(name) {
-    try {
-      const assets = window.LSO_OFFICIAL_PDF_ASSETS || {};
-      const raw = assets[name];
-      if (raw) {
-        const trimmed = String(raw).trim();
-        if (trimmed.startsWith('data:')) return trimmed;
-        return `data:image/png;base64,${trimmed}`;
-      }
-    } catch {}
-    const brand = window.LSOBrand || {};
-    if (name === 'lso-official-header.png') return brand.officialHeaderUrl || 'lso-official-header.png';
-    if (name === 'lso-official-footer.png') return brand.officialFooterUrl || 'lso-official-footer.png';
-    if (name === 'lso-official-template.png') return brand.officialTemplateUrl || 'lso-official-template.png';
-    return name;
-  }
-
   function formatFieldValue(member, def) {
     const raw = member[def.key];
     if (def.type === 'date') {
@@ -244,14 +219,37 @@
   // Professional bordered tables (print document)
   // ---------------------------------------------------------------------------
 
-  function generateMemberRecordTable(member, index) {
+  // Record head + one table per section, emitted as FLAT direct body children so the
+  // standard paginator (LSOBrand.printRuntimeScript) can split long tables across
+  // pages. A single tall wrapper article would be clipped by the page safe area.
+  function generateRecordHead(member, index) {
+    const quality = member.recordQuality != null ? `${member.recordQuality}%` : '—';
+    return `<header class="mp-record-head">
+      <div class="mp-record-identity">
+        ${memberAvatarHtml(member)}
+        <div class="mp-record-title">
+          <h2>${safeText(member.fullName || 'Unnamed Member')}</h2>
+          <p>${safeText(member.membershipId || 'No Membership ID')} • ${safeText(member.studentNumber || 'No Student No.')} • ${safeText(member.orchestraSection || 'No Section')} • ${safeText(member.primaryInstrument || 'No Instrument')}</p>
+          <div class="mp-badges">
+            <span class="mp-badge ${stageBadgeClass(member.periodGroup)}">${safeText(member.periodGroup || '')}</span>
+            <span class="mp-badge badge-gray">${safeText(member.memberStatus || 'No Status')}</span>
+            <span class="mp-badge badge-gray">Quality: ${safeText(quality)}</span>
+            <span class="mp-badge badge-gray">${safeText(member.organizationPosition || '')}${member.organizationRole ? ' • ' + safeText(member.organizationRole) : ''}</span>
+          </div>
+        </div>
+      </div>
+      <div class="mp-card-index">#${String(index + 1).padStart(3, '0')}</div>
+    </header>`;
+  }
+
+  function generateDetailTables(member) {
     const sections = {};
     FIELD_DEFINITIONS.forEach(def => {
       if (!sections[def.section]) sections[def.section] = [];
       sections[def.section].push(def);
     });
 
-    const tablesHtml = SECTION_ORDER.map(sectionName => {
+    return SECTION_ORDER.map(sectionName => {
       const fields = sections[sectionName];
       if (!fields) return '';
       const rowsHtml = fields.map(def => {
@@ -263,34 +261,14 @@
         <thead><tr><th colspan="2"><span class="mp-sec-no">${SECTION_NUMBERS[sectionName] || ''}</span>${safeText(sectionName)}</th></tr></thead>
         <tbody>${rowsHtml}</tbody>
       </table>`;
-    }).join('');
-
-    const quality = member.recordQuality != null ? `${member.recordQuality}%` : '—';
-
-    return `<article class="mp-card">
-      <header class="mp-card-header">
-        <div class="mp-card-identity">
-          ${memberAvatarHtml(member)}
-          <div class="mp-card-title">
-            <h2>${safeText(member.fullName || 'Unnamed Member')}</h2>
-            <p>${safeText(member.membershipId || 'No Membership ID')} • ${safeText(member.studentNumber || 'No Student No.')} • ${safeText(member.orchestraSection || 'No Section')} • ${safeText(member.primaryInstrument || 'No Instrument')}</p>
-            <div class="mp-badges">
-              <span class="mp-badge ${stageBadgeClass(member.periodGroup)}">${safeText(member.periodGroup || '')}</span>
-              <span class="mp-badge badge-gray">${safeText(member.memberStatus || 'No Status')}</span>
-              <span class="mp-badge badge-gray">Quality: ${safeText(quality)}</span>
-              <span class="mp-badge badge-gray">${safeText(member.organizationPosition || '')}${member.organizationRole ? ' • ' + safeText(member.organizationRole) : ''}</span>
-            </div>
-          </div>
-        </div>
-        <div class="mp-card-index">#${String(index + 1).padStart(3, '0')}</div>
-      </header>
-      <div class="mp-card-body">
-        ${tablesHtml}
-      </div>
-    </article>`;
+    }).filter(Boolean);
   }
 
-  function generateSummaryTable(members, stage) {
+  function generateSummaryHeading(members, stage) {
+    return `<div class="section-title"><h2>Directory Summary • ${safeText(stage)} • ${members.length} record${members.length === 1 ? '' : 's'}</h2></div>`;
+  }
+
+  function generateSummaryTable(members) {
     const rows = members.map((m, i) => `<tr>
       <td class="c-index">${i + 1}</td>
       <td><strong>${safeText(m.fullName)}</strong><small>${safeText(m.membershipId || '')} • ${safeText(m.studentNumber || '')}</small></td>
@@ -301,134 +279,104 @@
       <td class="c-index">${safeText(m.recordQuality != null ? m.recordQuality + '%' : '—')}</td>
     </tr>`).join('');
 
-    return `<section class="mp-summary">
-      <div class="mp-summary-head">
-        <h3>Directory Summary • ${safeText(stage)}</h3>
-        <span>${members.length} record${members.length === 1 ? '' : 's'} • ${PAPER_LABEL} Portrait</span>
-      </div>
-      <div class="mp-table-wrap">
-        <table class="mp-table">
-          <thead><tr><th>#</th><th>Member / IDs</th><th>Section / Instrument</th><th>Program / Year</th><th>Organization</th><th>Status</th><th>Quality</th></tr></thead>
-          <tbody>${rows || '<tr><td colspan="7">No records to display.</td></tr>'}</tbody>
-        </table>
-      </div>
-    </section>`;
+    // Bare top-level table (no wrapper section) so the standard paginator can split it.
+    return `<table class="mp-table">
+      <thead><tr><th>#</th><th>Member / IDs</th><th>Section / Instrument</th><th>Program / Year</th><th>Organization</th><th>Status</th><th>Quality</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="7">No records to display.</td></tr>'}</tbody>
+    </table>`;
   }
 
   function printCss() {
-    return `
-      @page { size: ${PAPER_WIDTH_IN}in ${PAPER_HEIGHT_IN}in; margin: 0; }
-      * { box-sizing: border-box; }
-      html, body { margin:0; padding:0; background:#fff; color:#17211d; font-family: "Inter", Arial, Helvetica, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      body { width: ${PAPER_WIDTH_IN}in; min-width: ${PAPER_WIDTH_IN}in; background:#fff; }
-
-      /* Fixed header/footer repeating on each page (safe inch geometry) */
-      .lso-print-header { position: fixed; top:0; left:0; right:0; height: ${inches(HEADER_HEIGHT_IN)}; background:#fff; z-index: 100; border-bottom: 1.2px solid #0b3d2e; overflow:hidden; }
-      .lso-print-header img { width:100%; height:100%; object-fit: fill; display:block; }
-      .lso-print-footer { position: fixed; bottom:0; left:0; right:0; height: ${inches(FOOTER_HEIGHT_IN)}; background:#fff; z-index:100; border-top: 0.8px solid #c7a547; overflow:hidden; }
-      .lso-print-footer img { width:100%; height:100%; object-fit: fill; display:block; }
-
-      .lso-print-content { margin: ${inches(MARGIN_TOP_IN)} ${inches(MARGIN_SIDE_IN)} ${inches(MARGIN_BOTTOM_IN)} ${inches(MARGIN_SIDE_IN)}; }
-
-      /* Document heading */
-      .mp-doc-head { text-align:center; padding: 6mm 5mm 5mm; margin: 0 0 5mm; border: 1px solid #0b3d2e; border-top: 3.5px solid #0b3d2e; border-bottom: 2px solid #c7a547; border-radius: 3mm; background: linear-gradient(180deg, #f7fbf9 0%, #ffffff 100%); break-inside: avoid; page-break-inside: avoid; }
-      .mp-doc-head h1 { margin:0; font-size: 15px; color:#0b3d2e; letter-spacing: -0.01em; line-height:1.2; }
-      .mp-doc-head .mp-subtitle { margin: 2mm 0 0; font-size: 10px; color:#135441; font-weight:700; letter-spacing:0.04em; text-transform:uppercase; }
-      .mp-doc-head .mp-meta { margin: 2.5mm 0 0; display:flex; flex-wrap:wrap; justify-content:center; gap: 3mm; font-size:7.4px; color:#5a7169; }
-      .mp-doc-head .mp-meta span { display:inline-flex; gap:1.2mm; }
-      .mp-doc-head .mp-meta strong { color:#0b3d2e; }
-      .mp-doc-head .mp-filters { margin-top: 3mm; padding: 2.5mm 3mm; border-radius: 2mm; background:#f2fcf7; border:1px solid #9db8ad; font-size:7px; color:#4c635a; text-align:left; line-height:1.5; }
-      .mp-doc-head .mp-filters b { color:#0b3d2e; }
-      .mp-doc-head .mp-note { margin-top:3mm; font-size:6.6px; color:#6c8079; line-height:1.45; }
-
-      /* Professional bordered summary table */
-      .mp-summary { margin: 0 0 6mm; border:1px solid #0b3d2e; border-radius: 2mm; overflow:hidden; background:#fff; break-inside: avoid; }
-      .mp-summary-head { display:flex; justify-content:space-between; align-items:center; gap:3mm; padding: 3mm 4mm; background: linear-gradient(90deg, #0b3d2e 0%, #167055 100%); color:#fff; }
-      .mp-summary-head h3 { margin:0; font-size:10.5px; letter-spacing:0.02em; }
-      .mp-summary-head span { font-size:7px; background: rgba(255,255,255,0.18); padding: 1mm 2.5mm; border-radius:999px; white-space:nowrap; }
-      .mp-table-wrap { overflow:hidden; }
-      .mp-table { width:100%; border-collapse: collapse; font-size: 7.2px; }
-      .mp-table th, .mp-table td { border: 0.5pt solid #9db8ad; }
-      .mp-table thead th { background:#0b3d2e; color:#fff; font-size:6.6px; text-transform:uppercase; letter-spacing:0.05em; padding: 2.2mm 2mm; text-align:left; white-space:nowrap; }
-      .mp-table tbody td { padding: 2mm 2mm; vertical-align:top; line-height:1.35; }
-      .mp-table tbody td strong { color:#0b3d2e; font-size:7.4px; }
-      .mp-table tbody td small { display:block; color:#6c8079; font-size:6.1px; margin-top:0.5mm; }
-      .mp-table tbody tr:nth-child(even) td { background:#f4faf7; }
-      .mp-table td.c-index { text-align:center; font-weight:800; color:#0b3d2e; }
-
-      /* Member record cards with professional bordered detail tables */
-      .mp-cards { display:grid; gap: 5mm; }
-      .mp-card { border:1px solid #0b3d2e; border-radius: 2.5mm; overflow:hidden; background:#fff; break-inside: avoid; page-break-inside: avoid; }
-      .mp-card-header { display:flex; justify-content:space-between; align-items:flex-start; gap:3mm; padding: 3.5mm 4mm; background: linear-gradient(135deg, #0b3d2e 0%, #135441 55%, #167055 100%); color:#fff; }
-      .mp-card-identity { display:flex; gap:3mm; align-items:flex-start; min-width:0; flex:1; }
-      .mp-avatar { width:12mm; height:12mm; border-radius: 2.5mm; background:#fff; color:#0b3d2e; display:grid; place-items:center; font-weight:900; font-size:4.5mm; flex:0 0 12mm; border: 0.6mm solid #c7a547; overflow:hidden; }
-      .mp-avatar.has-photo { background:#fff; padding:0; }
-      .mp-avatar img { width:100%; height:100%; object-fit:cover; display:block; }
-      .mp-card-title { min-width:0; flex:1; }
-      .mp-card-title h2 { margin:0; font-size:11px; line-height:1.25; color:#fff; overflow-wrap: anywhere; }
-      .mp-card-title p { margin: 0.8mm 0 0; font-size:7px; color:#c9f5dc; line-height:1.35; overflow-wrap:anywhere; }
-      .mp-badges { display:flex; flex-wrap:wrap; gap:1.2mm; margin-top:1.8mm; }
-      .mp-badge { display:inline-flex; align-items:center; padding:0.7mm 2mm; border-radius:999px; font-size:6px; font-weight:800; letter-spacing:0.02em; line-height:1; border:0.25mm solid transparent; }
-      .badge-green { background:#dff7e9; color:#0d6c49; border-color:#8eb9a4; }
-      .badge-gold { background:#fff4cc; color:#7a5a00; border-color:#d4a017; }
-      .badge-blue { background:#e3eefc; color:#1e4a8a; border-color:#8aa8d6; }
-      .badge-gray { background:#edf1ef; color:#4b5c56; border-color:#b9c7c1; }
-      .mp-card-index { flex:0 0 auto; font-size:9px; font-weight:900; color:#e5c35d; background: rgba(0,0,0,0.18); border:1px solid rgba(229,195,93,0.35); padding:1.5mm 2.5mm; border-radius:999px; letter-spacing:0.04em; }
-
-      .mp-card-body { padding: 3.5mm 4mm; display:grid; gap:3mm; }
-      .mp-detail-table { width:100%; border-collapse: collapse; font-size:7.1px; break-inside: avoid; page-break-inside: avoid; }
-      .mp-detail-table th, .mp-detail-table td { border: 0.5pt solid #9db8ad; padding: 1.9mm 2.4mm; text-align:left; vertical-align:top; line-height:1.4; }
-      .mp-detail-table thead th { background:#0b3d2e; color:#fff; font-size:7.6px; text-transform:uppercase; letter-spacing:0.05em; font-weight:800; }
-      .mp-detail-table thead th .mp-sec-no { display:inline-grid; place-items:center; width:5mm; height:5mm; margin-right:2mm; border-radius:50%; background:#c7a547; color:#0b3d2e; font-size:3.8px; font-weight:900; vertical-align:middle; }
-      .mp-detail-table tbody th { width: 38%; background:#f1f7f4; color:#33544a; font-size:6.4px; text-transform:uppercase; letter-spacing:0.05em; font-weight:800; }
-      .mp-detail-table tbody td { color:#17211d; font-weight:600; overflow-wrap:anywhere; word-break:break-word; }
-      .mp-detail-table tbody tr:nth-child(even) td { background:#fcfefd; }
-
-      /* Signatory */
-      .mp-signatory { display:grid; grid-template-columns: 1fr 1fr; gap:12mm; margin-top:8mm; padding-top:5mm; border-top:0.4mm solid #0b3d2e; break-inside: avoid; }
-      .mp-signatory > div { text-align:center; }
-      .mp-signatory .mp-sign-line { border-top:0.4mm solid #263b33; padding-top:2mm; margin-top:10mm; }
-      .mp-signatory strong { display:block; font-size:8px; color:#0b3d2e; }
-      .mp-signatory span { display:block; font-size:6px; color:#5a7169; text-transform:uppercase; letter-spacing:0.05em; margin-top:1mm; }
-
-      /* Footer meta */
-      .mp-print-meta { margin-top:5mm; text-align:center; font-size:6.2px; color:#8aa89b; line-height:1.5; }
-      .mp-print-meta b { color:#0b3d2e; }
-
-      @media print {
-        body { background:#fff; }
-        .no-print { display:none !important; }
-      }
+    // The app-wide standard print styles first (A4 portrait @page, official template
+    // sheets, shared heading/table look — see branding-print-fullbleed-v31.js), then
+    // directory-only content styles. Structure and identity only: the standard owns
+    // page geometry, the document heading, and table chrome.
+    const standard = window.LSOBrand?.printCss || '@page{size:A4 portrait;margin:0}';
+    return `${standard}
+      /* Directory-only content styles (keep in sync: members-directory-print-preview.html) */
+      .mp-record-head{display:flex!important;justify-content:space-between;align-items:flex-start;gap:3mm;padding:2.6mm 3.5mm;margin:5mm 0 0;border:.4mm solid #45665a!important;border-top:1.1mm solid #0b3d2e!important;border-bottom:.65mm solid #c7a547!important;background:linear-gradient(180deg,#f7fbf9 0%,#fff 100%)!important;break-inside:avoid;page-break-inside:avoid}
+      .mp-record-identity{display:flex;gap:3mm;align-items:flex-start;min-width:0;flex:1}
+      .mp-record-title{min-width:0;flex:1}
+      .mp-record-title h2{margin:.4mm 0 0!important;font-size:12.5px!important;line-height:1.2!important;color:#0b3d2e!important;overflow-wrap:anywhere}
+      .mp-record-title p{margin:.8mm 0 0;font-size:7.4px;color:#52645c;line-height:1.35;overflow-wrap:anywhere}
+      .mp-avatar{width:11mm;height:11mm;border-radius:50%;background:#0b3d2e;color:#fff;display:grid;place-items:center;font-weight:900;font-size:4.2mm;flex:0 0 11mm;border:.7mm solid #c7a547;overflow:hidden}
+      .mp-avatar.has-photo{background:#fff;padding:0}
+      .mp-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+      .mp-badges{display:flex;flex-wrap:wrap;gap:1.2mm;margin-top:1.6mm}
+      .mp-badge{display:inline-flex;align-items:center;padding:.7mm 2mm;border-radius:999px;font-size:6.2px;font-weight:800;letter-spacing:.02em;line-height:1;border:.25mm solid transparent}
+      .badge-green{background:#dff7e9;color:#0d6c49;border-color:#8eb9a4}
+      .badge-gold{background:#fff4cc;color:#7a5a00;border-color:#d4a017}
+      .badge-blue{background:#e3eefc;color:#1e4a8a;border-color:#8aa8d6}
+      .badge-gray{background:#edf1ef;color:#4b5c56;border-color:#b9c7c1}
+      .mp-card-index{flex:0 0 auto;font-size:8.5px;font-weight:900;color:#0b3d2e;background:#fff4cc;border:1px solid #d4a017;padding:1.2mm 2.4mm;border-radius:999px;letter-spacing:.04em}
+      .mp-detail-table thead th{text-align:left!important}
+      .mp-sec-no{display:inline-grid;place-items:center;width:5mm;height:5mm;margin-right:2mm;border-radius:50%;background:#c7a547;color:#0b3d2e;font-size:4.2px;font-weight:900;vertical-align:middle}
+      .mp-detail-table tbody th,.mp-detail-table tbody td{text-align:left!important;vertical-align:top!important}
+      .mp-detail-table tbody th{width:36%}
+      .mp-table td small{display:block;color:#60766e;font-size:6.1px;margin-top:.5mm}
+      .mp-table td.c-index{text-align:center!important;font-weight:800;color:#0b3d2e}
+      .mp-signatory strong{display:block;font-size:9px;color:#0b3d2e}
+      .mp-signatory span{display:block;font-size:6.6px;color:#52645c;text-transform:uppercase;letter-spacing:.05em;margin-top:.8mm}
+      .mp-print-meta{margin-top:4mm;text-align:center;font-size:6.4px;color:#8aa89b;line-height:1.5}
+      .mp-print-meta b{color:#0b3d2e}
     `;
   }
 
   function generatePrintHtml(members, stage, options = {}) {
-    const headerUrl = getOfficialAssetDataUri('lso-official-header.png');
-    const footerUrl = getOfficialAssetDataUri('lso-official-footer.png');
     const today = todayISO();
     const account = currentAccount();
     const generatedBy = account?.displayName || account?.username || 'System';
     const dateLabel = toDateLabel(today);
     const scopeLabel = options.scopeLabel || `All Filtered • ${members.length} record${members.length === 1 ? '' : 's'}`;
     const docKind = options.docKind || 'Official Members Directory';
-    const isSingle = members.length === 1 && options.single === true;
 
     const searchTerm = el('memberSearch')?.value || '';
     const statusFilter = el('statusFilter')?.value || 'All';
     const sectionFilter = el('sectionFilter')?.value || 'All';
     const positionFilter = el('positionFilter')?.value || 'All';
 
-    const summaryHtml = generateSummaryTable(members, stage);
-    const cardsHtml = members.map((m, i) => generateMemberRecordTable(m, i)).join('');
+    // Standard document heading — the same .lso-document-heading block every other
+    // printable document uses (member record, attendance, duty hours, certification).
+    const heading = window.LSOBrand?.printHeader
+      ? window.LSOBrand.printHeader({
+          title: docKind,
+          subtitle: `Lasallian Symphony Orchestra • ${stage} • ${PAPER_LABEL}`,
+          meta: `Generated: ${dateLabel} • By: ${generatedBy} • Records: ${members.length}`,
+          badge: stage
+        })
+      : `<h1>${safeText(docKind)}</h1>`;
 
-    const filterInfo = `
-      <div class="mp-filters">
-        <b>Print Scope:</b> ${safeText(scopeLabel)}<br>
-        <b>Filters Applied:</b> Search: ${safeText(searchTerm || 'None')} • Status: ${safeText(statusFilter)} • Orchestra Section: ${safeText(sectionFilter)} • Position: ${safeText(positionFilter)}<br>
-        <b>Coverage:</b> ${safeText(stage)} only • Sorted by Full Name (A-Z)<br>
-        <b>Fields:</b> All information as indicated in System Management (Personal, Academic, Organization, Membership Timeline, Record Notes) including profile photo, quality score, and remarks.
-      </div>
-    `;
+    const scopeNote = `<div class="report-note">
+      <strong>Print Scope:</strong> ${safeText(scopeLabel)}<br>
+      <strong>Filters Applied:</strong> Search: ${safeText(searchTerm || 'None')} • Status: ${safeText(statusFilter)} • Orchestra Section: ${safeText(sectionFilter)} • Position: ${safeText(positionFilter)}<br>
+      <strong>Coverage:</strong> ${safeText(stage)} only • Sorted by Full Name (A-Z)<br>
+      <strong>Fields:</strong> All information as indicated in System Management (Personal, Academic, Organization, Membership Timeline, Record Notes) including profile photo, quality score, and remarks.<br>
+      <strong>Format:</strong> ${PAPER_LABEL} on the official LSO template (safe area 12 mm sides / 48 mm top / 30 mm bottom), automatically paginated. For professional output, enable <b>Background graphics</b> in the browser print dialog.
+    </div>`;
+
+    const summaryHeading = generateSummaryHeading(members, stage);
+    const summaryTable = generateSummaryTable(members);
+    // Flat siblings (head + one table per section) so the standard paginator can
+    // split long member records across pages instead of clipping a tall wrapper.
+    const recordsHtml = members
+      .map((m, i) => [generateRecordHead(m, i), ...generateDetailTables(m)])
+      .flat()
+      .join('\n  ');
+
+    const signatory = `<div class="sign mp-signatory">
+      <div><strong>${safeText(generatedBy)}</strong><span>Prepared By / Membership Officer</span></div>
+      <div><strong>&nbsp;</strong><span>Authorized Officer / President</span></div>
+    </div>`;
+
+    const printMeta = `<div class="mp-print-meta">
+      <b>Lasallian Symphony Orchestra</b> • ${safeText(docKind)} • ${safeText(stage)} • Generated ${safeText(dateLabel)} • ${members.length} record${members.length === 1 ? '' : 's'}<br>
+      This is a system-generated document containing all member information as indicated in System Management. Keep confidential.<br>
+      Paper: ${PAPER_LABEL} • Official LSO template • LSO Database System
+    </div>`;
+
+    // Standard runtime: paginates content onto official template sheets, then prints.
+    const runtime = window.LSOBrand?.printRuntimeScript
+      || `<script>window.addEventListener('load', () => setTimeout(() => { try { window.print(); } catch (e) {} }, 600));<\/script>`;
 
     return `<!doctype html>
 <html lang="en">
@@ -438,47 +386,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>${printCss()}</style>
 </head>
-<body>
-<div class="lso-print-header"><img src="${safeText(headerUrl)}" alt="LSO Official Header" onerror="this.style.display='none'"></div>
-<div class="lso-print-footer"><img src="${safeText(footerUrl)}" alt="LSO Official Footer" onerror="this.style.display='none'"></div>
-<div class="lso-print-content">
-  <header class="mp-doc-head">
-    <h1>LASALLIAN SYMPHONY ORCHESTRA</h1>
-    <div class="mp-subtitle">${safeText(docKind)} • ${safeText(stage)} • ${PAPER_LABEL} Portrait</div>
-    <div class="mp-meta">
-      <span><strong>Generated:</strong> ${safeText(dateLabel)}</span>
-      <span><strong>By:</strong> ${safeText(generatedBy)}</span>
-      <span><strong>Records:</strong> ${members.length}</span>
-      <span><strong>Paper:</strong> ${PAPER_LABEL} Portrait</span>
-    </div>
-    ${filterInfo}
-    <div class="mp-note">This document uses the official LSO header (${HEADER_HEIGHT_IN}in) and footer (${FOOTER_HEIGHT_IN}in). For professional output, enable <b>Background graphics</b> and set <b>Margins: None</b> in the browser print dialog. The system requests ${PAPER_WIDTH_IN}in x ${PAPER_HEIGHT_IN}in portrait portrait paper with safe content margins (${MARGIN_TOP_IN}in top / ${MARGIN_SIDE_IN}in sides / ${MARGIN_BOTTOM_IN}in bottom).</div>
-  </header>
-
-  ${summaryHtml}
-
-  <section class="mp-cards">
-    ${cardsHtml || `<div class="mp-summary"><div class="mp-summary-head"><h3>No records</h3><span>0</span></div><div style="padding:6mm; font-size:8px; color:#6c8079;">No members match the current ${safeText(stage)} selection.</div></div>`}
-  </section>
-
-  <section class="mp-signatory">
-    <div><div class="mp-sign-line"><strong>${safeText(isSingle ? generatedBy : generatedBy)}</strong><span>Prepared By / Membership Officer</span></div></div>
-    <div><div class="mp-sign-line"><strong></strong><span>Authorized Officer / President</span></div></div>
-  </section>
-
-  <div class="mp-print-meta">
-    <b>Lasallian Symphony Orchestra</b> • ${safeText(docKind)} • ${safeText(stage)} • Generated ${safeText(dateLabel)} • ${members.length} record${members.length === 1 ? '' : 's'}<br>
-    This is a system-generated document containing all member information as indicated in System Management. Keep confidential.<br>
-    Paper: ${PAPER_LABEL} Portrait (${PAPER_WIDTH_IN}" x ${PAPER_HEIGHT_IN}") • Official Header &amp; Footer • LSO Database System
-  </div>
-</div>
-<script>
-  window.addEventListener('load', () => {
-    setTimeout(() => {
-      try { window.print(); } catch(e) {}
-    }, 600);
-  });
-<\/script>
+<body class="lso-print-portrait">
+  ${heading}
+  ${scopeNote}
+  ${summaryHeading}
+  ${summaryTable}
+  ${recordsHtml}
+  ${signatory}
+  ${printMeta}
+  ${runtime}
 </body>
 </html>`;
   }
@@ -498,13 +414,13 @@
 
   function logPrintActivity(stage, count, scope) {
     try {
-      window.LSOOperations?.logActivity?.('Printed members directory', 'Members', `${stage} • ${count} record${count === 1 ? '' : 's'} • ${scope} • ${PAPER_LABEL} Portrait • Official Header/Footer`);
+      window.LSOOperations?.logActivity?.('Printed members directory', 'Members', `${stage} • ${count} record${count === 1 ? '' : 's'} • ${scope} • ${PAPER_LABEL} • Official LSO template`);
     } catch {}
   }
 
   function confirmLargePrint(count) {
     if (count <= 40) return true;
-    return window.confirm(`You are about to print ${count} members with full details (all system management fields) on ${PAPER_LABEL} portrait paper with official header/footer.\n\nThis will generate a professional multi-page document. Continue?`);
+    return window.confirm(`You are about to print ${count} members with full details (all system management fields) on ${PAPER_LABEL} with the official LSO template.\n\nThis will generate a professional multi-page document. Continue?`);
   }
 
   function printMembers(members, stage, scopeLabel) {
@@ -624,7 +540,7 @@
           btn.setAttribute('data-print-row', id);
           const label = row.querySelector('.member-name')?.textContent?.trim() || 'member';
           btn.setAttribute('aria-label', `Print official record of ${label}`);
-          btn.title = 'Print individual record (Portrait, Official Header/Footer)';
+          btn.title = 'Print individual record (A4, Official LSO template)';
           btn.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9V3h12v6"></path><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="7"></rect></svg>`;
           actions.appendChild(btn);
         }
@@ -739,7 +655,7 @@
     const members = getFilteredMembersForPrint();
     const checkedCount = members.filter(m => selectedIds.has(String(m.id))).length;
 
-    el('mpSelectSubtitle').textContent = `${stage} • ${members.length} member${members.length === 1 ? '' : 's'} listed with current filters • ${PAPER_LABEL} Portrait`;
+    el('mpSelectSubtitle').textContent = `${stage} • ${members.length} member${members.length === 1 ? '' : 's'} listed with current filters • ${PAPER_LABEL}`;
     el('mpSelectCount').textContent = `${checkedCount} selected`;
     el('mpSelectTotal').textContent = `${members.length} listed`;
     const printSelectedBtn = el('mpPrintSelected');
@@ -841,7 +757,7 @@
     btn.disabled = filtered.length === 0;
     btn.title = filtered.length === 0
       ? `No ${stage} members match current filters`
-      : `Choose members to print from ${stage} (${PAPER_LABEL} Portrait, Official Header/Footer)`;
+      : `Choose members to print from ${stage} (${PAPER_LABEL}, Official LSO template)`;
     if (selectedCount > 0) btn.title += ` • ${selectedCount} selected`;
   }
 
@@ -933,13 +849,11 @@
       getSelectedMembers: getSelectedFilteredMembers,
       clearSelection: () => { selectedIds.clear(); syncRowCheckboxes(); updatePrintButtonLabel(); },
       paper: {
-        widthIn: PAPER_WIDTH_IN,
-        heightIn: PAPER_HEIGHT_IN,
-        headerIn: HEADER_HEIGHT_IN,
-        footerIn: FOOTER_HEIGHT_IN,
-        marginTopIn: MARGIN_TOP_IN,
-        marginSideIn: MARGIN_SIDE_IN,
-        marginBottomIn: MARGIN_BOTTOM_IN
+        format: 'A4 Portrait',
+        widthMm: 210,
+        heightMm: 297,
+        safeAreaMm: { left: 12, right: 12, top: 48, bottom: 30 },
+        source: 'LSOBrand standard (branding-print-fullbleed-v31.js)'
       },
       generateHtml: (stageOverride, membersOverride, scopeLabel) => {
         const stage = stageOverride || getCurrentStage();

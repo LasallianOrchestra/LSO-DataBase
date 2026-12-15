@@ -184,6 +184,35 @@ So the shell correctly entered drawer mode, parked the sidebar off-canvas, and t
 
 **Server-side follow-up (required for uploads to resume):** run `LSO_SUPABASE_REPAIR_V90.sql` on the production project — the 42501 refusals that used to trigger the wipe come from the still-unrepaired role check. Until then, recorded sessions stay safely queued on the device and upload automatically after the repair; sessions already lost before this fix can be recovered from a Recovery Workspace snapshot (daily automatic recovery points) or, where activity-log traces survive, with **Restore Missing Sessions**.
 
+### 🔴 F13 — *(found + fixed + re-verified)* Members → Print Directory shipped a private folio print system (8.5″ × 13″) instead of the app-wide standard print preview
+
+**Reported (2026-12-04):** "Check all the print preview for all the document that can be print. Copy it and make it the standard print for the document for Print Directory."
+
+**Survey of every printable document in the loaded app:**
+
+| Document (app path) | Source | Medium | Conforms to the standard? |
+|---|---|---|---|
+| Members → **Print Directory** | `members-directory-print-v1.js` | HTML popup | ❌ private folio system (`@page size:8.5in 13in`, fixed `.lso-print-header`/`.lso-print-footer` bars, private `mp-doc-head` heading) — **converted by this change** |
+| Members → Individual Member Information | `app-member-information-v5.js` | HTML popup | ✅ `printCss` + `printHeader` + `printRuntimeScript` |
+| Attendance → Semestral / Monthly / Calendar / Event / Individual | `workflow-attendance-month-v6.js` | HTML popup | ✅ all three standard pieces |
+| Duty Hours → Individual / Overall / Period / Monthly (×3 variants) | `duty-hours-member-info-v14.js` | HTML popup | ✅ all three standard pieces |
+| Duty Hours → Certification | `system-enterprise-v2.js` | HTML popup | ✅ all three standard pieces |
+| Membership → Contract Maker | `contract-maker-membership-v4.js` | PDF (pdf-lib) | N/A — different medium |
+| Membership → Monthly Report | `monthly-report-print-v31.js` | PDF (pdf-lib) | N/A — different medium |
+| Self → My Attendance Summary | `own-attendance-member-info-v1.js` | HTML popup | ⚠️ **partial (follow-up gap, reported only):** uses `LSOBrand.printHeader` but no `printCss`/`printRuntimeScript`, and the popup never calls `window.print()` — adding the runtime would introduce auto-print that document never had |
+| Interviews → Interview Manager; System → Operations Governance | — | — | no print feature |
+
+**Standard (source of truth):** `branding-print-fullbleed-v31.js` → `window.LSOBrand`: `printCss` (`@page{size:A4 portrait;margin:0}` + shared heading/table look), `printHeader` (`.lso-document-heading` block), `printRuntimeScript` (paginates direct body children onto official LSO template sheets — 210 × 297 mm, safe area 12/12/48/30 mm — then calls `window.print()`).
+
+**Fix (F13):** `members-directory-print-v1.js` now consumes all three standard pieces and contributes only directory content styles:
+- folio geometry (`8.5in 13in`), fixed header/footer bars and the `getOfficialAssetDataUri` loader deleted; `PAPER_LABEL` → "A4 Portrait (210 × 297 mm)"; confirm/toast/activity-log/button wording updated to A4.
+- `generatePrintHtml` emits the standard heading + `report-note` scope/filters block + `.section-title` + **flat** records (a small `mp-record-head` + one `mp-detail-table` per section as *direct body children*, so the standard paginator splits long records instead of clipping a tall `.mp-card` wrapper) + a bare (wrapper-free) summary table + `.sign mp-signatory` + `.mp-print-meta`.
+- runtime = `LSOBrand.printRuntimeScript`, with a legacy auto-print fallback only if the branding script is missing.
+- the orphaned `members-directory-print-preview.html` was rewritten to mirror the standard (loads the branding script, standard classes, runs the runtime on Print).
+- cache key → `20261205-print-directory-standard-a4`.
+
+**Evidence:** `node attendance-loop-audit/print-directory-standard.js` — **29/29**: survey (all five HTML printers on the standard, folio system gone, preview mirrors the standard), generator output (A4 `@page`, `.lso-document-heading`, flat heads/tables 2/10, no folio markup), and runtime execution in jsdom (template sheet created, content moved into the page safe area, `.lso-print-ready`, `window.print()` fired). Regression: `duty-session-loss.js` **26/26**, `scenarios.js` **79/79**, `lifecycle.js` **29/29**, `diagnose.js` **11/11** (`duty-roster-scroll-check.js` cannot launch Chromium in this sandbox — `libnspr4.so` missing and apt is blocked; unchanged area, last green **56/56** at F11).
+
 ## 4. Verified strengths (measured, not assumed)
 
 - **Zero page-level horizontal overflow** at 320-2560 px across all 11 views (the only exception is the documented 320 px floor, F3). The 1 420 px members directory, 1 260 px duty ledger and 980 px accounts table all sit in real `overflow-x:auto` wrappers (7-55 scroll containers detected per view) and switch to stacked card layouts below 760 px.
@@ -208,6 +237,7 @@ These guards now live in the repository at `responsive-audit/ci-check.js` (run w
 10. mouse profiles never render the drawer shell (no hamburger, sidebar docked, grid shell) → regression control for the V76 layer (G10).
 11. `duty-roster-scroll-check.js` D1–D5: both Duty Hours roster lists resolve to a scroll surface, actually scroll, keep the last row reachable inside the clipping card, leave page scroll intact, and log no console errors on three iPad profiles + desktop → catches **F11**.
 12. `attendance-loop-audit/duty-session-loss.js` d1–d3: a refused `duty_hours` upload never reverts recorded sessions (they stay queued, survive reload via the pending marker, and surface a clear error status), a refused local save shows an error toast instead of a false success, and Restore Missing Sessions rebuilds missing rows from activity-log traces idempotently without resurrecting later deletions → catches **F12**.
+13. `attendance-loop-audit/print-directory-standard.js` s1–s3: every loaded HTML printer references `LSOBrand.printCss/printHeader/printRuntimeScript`, the Print Directory generates the standard A4 skeleton with flat paginator-safe records (no `8.5in`, no fixed header/footer bars, no tall `mp-card` wrappers), and executing the generated document creates official template sheets and reaches `window.print()` → catches **F13**.
 
 ## 6. V74+V75 fixes applied & re-verified (2026-09-13)
 
