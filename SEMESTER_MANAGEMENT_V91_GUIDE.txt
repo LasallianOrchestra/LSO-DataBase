@@ -736,3 +736,123 @@ WHAT YOU MUST DO
 4. If an old marker is still showing, press "Recheck Pending". That clears it.
 
 No SQL file and no database table was changed by this fix.
+
+===============================================================================
+V99 — TWO FIXES: SEMESTER OVERRIDE PERMISSION + DUTY HOURS PUNCH APPROVAL
+===============================================================================
+Both problems were traced to specific lines and PROVEN by running the real code
+against the exact records your system already holds.
+
+-------------------------------------------------------------------------------
+PROBLEM 1 — TRAINEE / PROBATIONARY CANNOT CHANGE THE SEMESTER BY HAND
+-------------------------------------------------------------------------------
+WHAT WAS WRONG
+  The 1st / 2nd Semester buttons in Duty Hours and Attendance had NO permission
+  check of any kind. Every account — including Trainee/Probationary — could press
+  them and move to a different semester, overriding what the Administrator had
+  set in Semester Management.
+
+WHAT IS FIXED
+  Changing the semester by hand is now a PERMISSION, called
+  "Change the 1st/2nd Semester manually".
+
+  * By default ONLY the Administrator holds it. Trainee/Probationary, Staff,
+    Membership and General Secretary do not.
+  * Those accounts simply FOLLOW the global semester set in Semester Management.
+    When the Administrator enters the 2nd Semester, they all move to the 2nd
+    Semester automatically — that part still works for everybody.
+  * For an account without the permission, the 1st/2nd Semester buttons are
+    disabled and dimmed, and a note appears beneath them:
+        "The semester is set by the Administrator for all accounts."
+  * If such an account still tries, it is told plainly:
+        "The semester is set for the whole organisation by the Administrator.
+         Your account follows it automatically, so it cannot be changed here.
+         Ask the Administrator for the 'Change the 1st/2nd Semester manually'
+         permission if you need it."
+  * The Administrator can GRANT this permission to another role in
+    Role Permission Center -> the role -> "Change the 1st/2nd Semester manually".
+    Once granted, that role can change the semester by hand again.
+
+  PROVEN BY TEST:
+    Administrator         -> may change the semester by hand
+    Staff Account         -> refused, stays on the global semester
+    Membership            -> refused, stays on the global semester
+    General Secretary     -> refused, stays on the global semester
+    Trainee/Probationary  -> refused, stays on the global semester
+    All five              -> still follow the Administrator's global semester
+    After the Administrator grants the permission to Trainee/Probationary,
+    that role may change it by hand.
+
+-------------------------------------------------------------------------------
+PROBLEM 2 — "SUBMIT TIME IN" NEVER REACHES THE ADMINISTRATOR, YET SHOWS
+             "TIME IN APPROVED" TO THE MEMBER
+-------------------------------------------------------------------------------
+ROOT CAUSE — proven, one single fault behind BOTH symptoms.
+  The version of lso_duty_time_in installed by the main LSO installers creates
+  the entry with
+        'approvalStatus', 'Active'
+  and NEVER writes a 'timeInApprovalStatus' value at all. Both the approval queue
+  and the member's own screen then treated that MISSING value as "Approved":
+
+    * The Administrator's "Separate Punch Approval Queue" only lists punches whose
+      status is 'Pending'. Since the value was missing and defaulted to
+      'Approved', the request was never queued — which is why it looked stuck and
+      was never approved.
+
+    * The member's own screen fell through to 'Approved' as well, so it said
+      "Time In approved" for a punch nobody had ever reviewed.
+
+  PROVEN BY TEST using the exact record your server creates today:
+      raw stored entry : {"approvalStatus":"Active"}   (no timeInApprovalStatus)
+      before the fix   : member sees "Approved"  |  admin queue: 0 requests
+      after the fix    : member sees "Pending"   |  admin queue: 1 request
+
+WHAT IS FIXED — TWO PARTS, both needed.
+
+  PART A — BROWSER (no action required, included in this pull request)
+    A punch that was submitted through the punch system and has never been
+    reviewed is now shown as PENDING, not approved — for Time In and Time Out.
+    That alone makes existing unapproved punches appear in the Administrator's
+    queue so they can finally be approved.
+    A genuinely old record that was not created by the punch system keeps its
+    historical meaning, and a punch already reviewed by an Administrator is
+    completely unchanged. NO STORED RECORD IS MODIFIED — only what is displayed
+    and what is offered for review is corrected.
+
+  PART B — DATABASE (you must run one small SQL file)
+    Run LSO_DUTY_PUNCH_APPROVAL_FIX_V99.sql in Supabase SQL Editor.
+
+    It replaces ONLY the three punch functions with the correct versions, so new
+    punches are created as PENDING at the source:
+        'approvalStatus',        'Pending'
+        'timeInApprovalStatus',  'Pending'
+        'timeOutApprovalStatus', 'Not Submitted'
+    and the review function approves or rejects each punch separately.
+
+    IT CONTAINS NO INSERT, NO UPDATE AND NO DELETE.
+    Not one existing member, account, attendance record, duty entry, report,
+    setting or log line is read, changed, moved or removed. This was verified by
+    parsing the file: 0 data-modifying statements. It is safe to run more than
+    once, and it finishes by listing the three functions so you can confirm.
+
+-------------------------------------------------------------------------------
+WHAT YOU MUST DO
+-------------------------------------------------------------------------------
+1. Merge the pull request.
+2. In Supabase -> SQL Editor -> New query, run the whole file
+   LSO_DUTY_PUNCH_APPROVAL_FIX_V99.sql and wait for "Success".
+3. Hard-refresh the app with Ctrl+F5.
+4. CHECK PROBLEM 1: sign in as a Trainee/Probationary account, open Duty Hours.
+   The 1st/2nd Semester buttons should be greyed out with the note
+   "The semester is set by the Administrator for all accounts."
+   Sign in as Administrator and they work normally.
+5. CHECK PROBLEM 2: have the Trainee press "Submit Time In".
+   - Their screen should now say "Time In pending", NOT "approved".
+   - The Administrator's "Separate Punch Approval Queue" should show the request,
+     and Approve / Reject should work.
+
+YOUR DATA IS SAFE
+-------------------------------------------------------------------------------
+No existing record was modified by either fix. The permission change only adds a
+check. The SQL file only replaces three functions and contains no statement that
+reads or writes your stored data.

@@ -93,6 +93,44 @@
     return window.LSOOperations?.getAttendance?.() || [];
   }
 
+  // V99 — see the matching guard in Duty Hours. Manually switching the
+  // semester is a privilege granted by the Administrator, not a right.
+  function canOverrideAttendanceSemester() {
+    const account = window.LSOAuth?.getActiveAccount?.() || window.LSOCurrentAccount || null;
+    if (!account) return false;
+    if (account.role === 'Administrator') return true;
+    if (window.LSORoleAccess?.can) return window.LSORoleAccess.can('overrideSemesterView', account);
+    return false;
+  }
+
+  function syncAttendanceSemesterPermission() {
+    const allowed = canOverrideAttendanceSemester();
+    const toggle = el('attendanceSemesterToggle');
+    if (!toggle) return;
+    toggle.classList.toggle('lso-semester-locked', !allowed);
+    toggle.setAttribute('aria-disabled', allowed ? 'false' : 'true');
+    toggle.querySelectorAll('[data-attendance-semester]').forEach((button) => {
+      button.disabled = !allowed;
+      if (!allowed) button.title = 'Set by the Administrator in Semester Management';
+      else button.removeAttribute('title');
+    });
+    let note = el('attendanceSemesterLockedNote');
+    if (!allowed && toggle.parentNode) {
+      if (!note) {
+        note = document.createElement('div');
+        note.id = 'attendanceSemesterLockedNote';
+        note.className = 'lso-semester-locked-note';
+        toggle.parentNode.insertBefore(note, toggle.nextSibling);
+      }
+      note.textContent = 'The semester is set by the Administrator for all accounts.';
+    } else if (note) {
+      note.remove();
+    }
+  }
+
+  // V99: published so the semester-sync module can keep this switch locked.
+  window.__lsoSyncAttendanceSemesterPermission = syncAttendanceSemesterPermission;
+
   function normalizeSemester(value) {
     return SEMESTERS.includes(value) ? value : 'First Semester';
   }
@@ -1131,6 +1169,17 @@
     el('attendanceSemesterToggle')?.addEventListener('click', (event) => {
       const button = event.target.closest('[data-attendance-semester]');
       if (!button) return;
+      // V99: changing the semester by hand needs the Administrator's permission.
+      // Trainee/Probationary accounts follow the global semester only.
+      if (!canOverrideAttendanceSemester()) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (window.LSOApp?.showToast) {
+          window.LSOApp.showToast('The semester is set for the whole organisation by the Administrator. Your account follows it automatically, so it cannot be changed here. Ask the Administrator for the "Change the 1st/2nd Semester manually" permission if you need it.', true);
+        }
+        syncAttendanceSemesterPermission();
+        return;
+      }
       saveCalendarState();
       window.LSOAttendanceSemester = normalizeSemester(button.dataset.attendanceSemester);
       restoreCalendarState(activeAttendanceGroup(), window.LSOAttendanceSemester);

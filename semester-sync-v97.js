@@ -106,7 +106,10 @@
   function applyDuty(label) {
     try {
       if (window.LSODutyHours && window.LSODutyHours.setSemester) {
-        window.LSODutyHours.setSemester(label);
+        // V99: fromGlobal marks this as the account FOLLOWING the Administrator's
+        // global semester. That is always permitted, even for accounts that may
+        // not change the semester by hand.
+        window.LSODutyHours.setSemester(label, { fromGlobal: true });
         return true;
       }
       return false;
@@ -142,7 +145,11 @@
       '.lso-sem-sync.manual .lso-sem-sync-dot{background:#b45309}',
       '.lso-sem-sync strong{color:#17211d}',
       '.lso-sem-sync button{border:1px solid #cdd8d2;background:#fff;color:#17211d;border-radius:8px;padding:3px 9px;font-size:12px;cursor:pointer;font-family:inherit}',
-      '.lso-sem-sync button:hover{background:#eef3f0}'
+      '.lso-sem-sync button:hover{background:#eef3f0}',
+      /* V99: a semester switch this account may not change */
+      '.semester-toggle.lso-semester-locked{opacity:.55;pointer-events:none}',
+      '.semester-toggle.lso-semester-locked .segment-button{cursor:not-allowed}',
+      '.lso-semester-locked-note{margin-top:6px;font-size:12px;color:#8a5a12;font-weight:600}'
     ].join('');
     document.head.appendChild(style);
   }
@@ -175,6 +182,12 @@
       node.innerHTML = '<span class="lso-sem-sync-dot"></span>' +
         '<span>Manual view: <strong>' + shown + '</strong> — the organisation is in <strong>' + globalLabel + '</strong>.</span>' +
         '<button type="button" data-sem-follow="' + name + '">Follow global semester</button>';
+    } else if (!canOverrideSemester()) {
+      // V99: an account that may not override the semester is told plainly, and
+      // is not offered a control it is not allowed to use.
+      node.className = 'lso-sem-sync';
+      node.innerHTML = '<span class="lso-sem-sync-dot"></span>' +
+        '<span>Set by the Administrator for all accounts: <strong>' + globalLabel + '</strong>. Ask the Administrator for permission to view a different semester.</span>';
     } else {
       node.className = 'lso-sem-sync';
       node.innerHTML = '<span class="lso-sem-sync-dot"></span>' +
@@ -198,11 +211,40 @@
 
   function renderAllStatuses() {
     MODULES.forEach(renderStatus);
+    // V99: keep the Attendance switch's locked state in step as well. (Duty
+    // Hours maintains its own through LSODutyHours.syncSemesterTogglePermission.)
+    try {
+      if (window.LSODutyHours && window.LSODutyHours.syncSemesterTogglePermission) window.LSODutyHours.syncSemesterTogglePermission();
+    } catch (e) { /* cosmetic */ }
+    try {
+      if (typeof window.__lsoSyncAttendanceSemesterPermission === 'function') window.__lsoSyncAttendanceSemesterPermission();
+    } catch (e) { /* cosmetic */ }
   }
 
   /* --------------------------- public behaviour -------------------------- */
+  // V99: only an account holding 'overrideSemesterView' may hold a manual view.
+  function canOverrideSemester() {
+    try {
+      var account = (window.LSOAuth && window.LSOAuth.getActiveAccount && window.LSOAuth.getActiveAccount()) || window.LSOCurrentAccount || null;
+      if (!account) return false;
+      if (account.role === 'Administrator') return true;
+      if (window.LSORoleAccess && window.LSORoleAccess.can) return window.LSORoleAccess.can('overrideSemesterView', account);
+      return false;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function setManual(name, value) {
     if (MODULES.indexOf(name) < 0) return false;
+    // V99: without the Administrator's permission the account cannot hold its own
+    // semester. It stays on automatic and follows Semester Management.
+    if (!canOverrideSemester()) {
+      viewMode[name] = { mode: 'auto', value: '' };
+      writeMode(viewMode);
+      renderStatus(name);
+      return false;
+    }
     viewMode[name] = { mode: 'manual', value: normalizeSemester(value) };
     writeMode(viewMode);
     renderStatus(name);
