@@ -1312,11 +1312,22 @@ begin
 
   v_target_counts := public.lso_semester_counts(v_target);
 
-  -- SAFETY GUARD (V92): compare what the screen shows now with what it would
-  -- show after the switch. If any collection would shrink, the switch is refused
-  -- unless the Administrator explicitly confirms it. This is the exact situation
-  -- that erased duty hours in V91.
-  for v_key in select unnest(array['members', 'events', 'attendance', 'instruments', 'activity_log', 'duty_entries', 'monthly_reports']) loop
+  -- V93 — SAFETY GUARD, REDEFINED FOR THE NEW SEMESTER RULE.
+  --
+  -- Under the V93 rule the new semester is EXPECTED to start with fewer records
+  -- than the current one (that is the whole point: records stay in their own
+  -- semester). The old guard therefore refused every correct switch — that was
+  -- wrong and it is replaced here.
+  --
+  -- What IS still protected, and can never be lost by a switch:
+  --   1. The CURRENT semester's records are archived in full before the live row
+  --      is changed, and a recovery point is written.
+  --   2. MEMBERS are never reduced. If the new semester would show fewer members
+  --      than the current one, that is a real data-loss risk and the switch is
+  --      refused, because members must exist in every semester.
+  -- The result of this check is reported back to the app, which shows the
+  -- Administrator exactly what will happen before they confirm.
+  for v_key in select unnest(array['members']) loop
     v_current_value := coalesce((v_live_counts ->> v_key)::integer, 0);
     v_next_value := coalesce((v_target_counts ->> v_key)::integer, 0);
     if v_next_value < v_current_value then
@@ -1330,30 +1341,43 @@ begin
   end loop;
 
   if jsonb_array_length(v_losses) > 0 and coalesce(p_force, false) = false then
-    raise exception 'Refused: switching to % would remove records that are in the current semester. % The current semester was left unchanged and a safety backup was already saved. Restore the missing records first, or confirm the switch to continue anyway.',
+    raise exception 'Refused: switching to % would remove member records that exist in the current semester. Members must exist in every semester. % The current semester was left unchanged and a safety backup was already saved.',
       public.lso_semester_key(p_academic_year, p_semester), v_losses::text
-      using errcode = '22023', detail = v_losses::text, hint = 'Call lso_semester_restore_records or confirm the switch to continue.';
+      using errcode = '22023', detail = v_losses::text;
   end if;
 
-  -- Merge, never replace. The live row receives the union of what is already
-  -- there and what the target archive holds, so no record is ever removed.
+  -- V93 — THE SEMESTER RULE (this is the behaviour the Administrator asked for):
   --
-  -- V92c (performance): if the target archive holds no records at all (a brand
-  -- new semester), the merge cannot add anything, so the live snapshot is used
-  -- as is. This is the common "switch to the next semester" case and it avoids
-  -- merging two full documents for no result.
-  if coalesce((v_target_counts ->> 'members')::int, 0) = 0
-     and coalesce((v_target_counts ->> 'events')::int, 0) = 0
-     and coalesce((v_target_counts ->> 'attendance')::int, 0) = 0
-     and coalesce((v_target_counts ->> 'instruments')::int, 0) = 0
-     and coalesce((v_target_counts ->> 'activity_log')::int, 0) = 0
-     and coalesce((v_target_counts ->> 'duty_entries')::int, 0) = 0
-     and coalesce((v_target_counts ->> 'duty_commitments')::int, 0) = 0
-     and coalesce((v_target_counts ->> 'monthly_reports')::int, 0) = 0 then
-    v_merged := v_live;
-  else
-    v_merged := public.lso_merge_semester_snapshots(v_live, v_target);
-  end if;
+  --   RECORDS belong to ONE semester. Attendance, duty hours, events, monthly
+  --   reports, and the activity log entered in the 1st Semester STAY in the 1st
+  --   Semester. They are never copied into the 2nd Semester, because the 2nd
+  --   Semester is filled out again with new information.
+  --
+  --   MEMBERS belong to EVERY semester. Regular members, trainees, and
+  --   probationary members continue into the new semester exactly as they are
+  --   now, with their current classification.
+  --
+  -- So the new semester starts with:
+  --   members      = all current members/trainees/probationary (carried over)
+  --   everything else = the records already stored for that semester, or empty
+  --                     when that semester has never been used before.
+  --
+  -- V92c previously kept the whole live snapshot when the target was empty, which
+  -- is why all 1st-semester data appeared in the 2nd Semester. That is fixed here.
+  v_merged := jsonb_build_object(
+    'members', public.lso_merge_record_arrays(
+      case when jsonb_typeof(v_live -> 'members') = 'array' then v_live -> 'members' else '[]'::jsonb end,
+      case when jsonb_typeof(v_target -> 'members') = 'array' then v_target -> 'members' else '[]'::jsonb end
+    ),
+    'events', case when jsonb_typeof(v_target -> 'events') = 'array' then v_target -> 'events' else '[]'::jsonb end,
+    'attendance', case when jsonb_typeof(v_target -> 'attendance') = 'array' then v_target -> 'attendance' else '[]'::jsonb end,
+    'instruments', case when jsonb_typeof(v_target -> 'instruments') = 'array' then v_target -> 'instruments' else '[]'::jsonb end,
+    'activity_log', case when jsonb_typeof(v_target -> 'activity_log') = 'array' then v_target -> 'activity_log' else '[]'::jsonb end,
+    'duty_hours', case when jsonb_typeof(v_target -> 'duty_hours') = 'object' then v_target -> 'duty_hours'
+                       else '{"version":2,"commitments":{},"entries":[]}'::jsonb end,
+    'monthly_reports', case when jsonb_typeof(v_target -> 'monthly_reports') = 'object' then v_target -> 'monthly_reports'
+                            else '{"version":1,"reports":{},"civilStatusByMember":{},"traineeFiles":{}}'::jsonb end
+  );
 
   v_merged_counts := public.lso_semester_counts(v_merged);
 
@@ -1410,13 +1434,154 @@ begin
       'previous', jsonb_build_object('academic_year', v_cur_ay, 'semester', v_cur_sem, 'key', public.lso_semester_key(v_cur_ay, v_cur_sem)),
       'backup_id', v_backup_id,
       'backup_created', (v_backup_id is not null),
-      'merged', true,
+      'rule', 'records_stay_members_continue',
       'counts_before', v_live_counts,
       'counts_after', v_merged_counts,
       'losses_confirmed', v_losses
     );
 end;
 $$;
+
+-- ---------------------------------------------------------------------------
+-- 8b. Switch preview — read-only, powers the "what will happen" wizard
+-- ---------------------------------------------------------------------------
+-- Returns, in plain counts, exactly what the Administrator will see if they
+-- switch to the target semester. Nothing is written by this function.
+--
+--   * records_stay   : the records of the CURRENT semester that will be kept
+--                      in the current semester (never copied forward).
+--   * records_in_new : the records the NEW semester will start with (its own
+--                      stored records, or zero when it is new).
+--   * members        : the members/trainees/probationary that will be present
+--                      in BOTH semesters.
+create or replace function public.lso_semester_switch_preview(
+  p_token text,
+  p_academic_year text,
+  p_semester smallint
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_account_id uuid;
+  v_cur_ay text;
+  v_cur_sem smallint;
+  v_target_exists boolean;
+  v_live jsonb;
+  v_live_counts jsonb;
+  v_target jsonb;
+  v_target_counts jsonb;
+  v_members jsonb;
+  v_member_counts jsonb;
+  v_new_members jsonb;
+begin
+  v_account_id := public.lso_session_account_id(p_token, true);
+
+  if p_academic_year is null or char_length(trim(p_academic_year)) = 0 then
+    raise exception 'Academic year is required.' using errcode = '22023';
+  end if;
+  if p_semester not in (1, 2) then
+    raise exception 'Semester must be 1 (1st Semester) or 2 (2nd Semester).' using errcode = '22023';
+  end if;
+  p_academic_year := btrim(p_academic_year);
+
+  select exists (
+    select 1 from public.lso_semesters as s
+    where s.academic_year = p_academic_year and s.semester = p_semester
+  ) into v_target_exists;
+  if not v_target_exists then
+    raise exception 'That semester has not been created yet. Create it first in Semester Management.' using errcode = '22023';
+  end if;
+
+  select s.active_academic_year, s.active_semester into v_cur_ay, v_cur_sem
+  from public.system_state as s where s.id = 1;
+
+  v_live := public.lso_semester_snapshot_from_state();
+  v_live_counts := public.lso_semester_counts(v_live);
+
+  select a.snapshot into v_target
+  from public.lso_semester_archives as a
+  where a.academic_year = p_academic_year and a.semester = p_semester;
+  if v_target is null or jsonb_typeof(v_target) <> 'object' then
+    v_target := public.lso_empty_semester_snapshot();
+  end if;
+  v_target_counts := public.lso_semester_counts(v_target);
+
+  -- Members that will exist in the NEW semester: current members plus any member
+  -- that only exists in the target archive. Members are never removed.
+  v_new_members := public.lso_merge_record_arrays(
+    case when jsonb_typeof(v_live -> 'members') = 'array' then v_live -> 'members' else '[]'::jsonb end,
+    case when jsonb_typeof(v_target -> 'members') = 'array' then v_target -> 'members' else '[]'::jsonb end
+  );
+
+  -- Break the members down the way the roster shows them, so the wizard can say
+  -- "5 regular members, 3 trainees, 2 probationary members".
+  select jsonb_build_object(
+    'total', jsonb_array_length(v_new_members),
+    'regular_members', (
+      select count(*) from jsonb_array_elements(v_new_members) m
+      where lower(coalesce(m ->> 'periodGroup', m ->> 'membershipStage', m ->> 'classification', '')) like '%member%'
+        and lower(coalesce(m ->> 'periodGroup', m ->> 'membershipStage', m ->> 'classification', '')) not like '%probation%'
+        and lower(coalesce(m ->> 'periodGroup', m ->> 'membershipStage', m ->> 'classification', '')) not like '%trainee%'
+    ),
+    'trainees', (
+      select count(*) from jsonb_array_elements(v_new_members) m
+      where lower(coalesce(m ->> 'periodGroup', m ->> 'membershipStage', m ->> 'classification', '')) like '%trainee%'
+    ),
+    'probationary', (
+      select count(*) from jsonb_array_elements(v_new_members) m
+      where lower(coalesce(m ->> 'periodGroup', m ->> 'membershipStage', m ->> 'classification', '')) like '%probation%'
+    )
+  ) into v_member_counts;
+
+  return jsonb_build_object(
+    'ok', true,
+    'current', jsonb_build_object(
+      'academic_year', v_cur_ay,
+      'semester', v_cur_sem,
+      'key', public.lso_semester_key(v_cur_ay, v_cur_sem)
+    ),
+    'target', jsonb_build_object(
+      'academic_year', p_academic_year,
+      'semester', p_semester,
+      'label', public.lso_semester_label(p_semester),
+      'key', public.lso_semester_key(p_academic_year, p_semester),
+      'is_new', (
+        coalesce((v_target_counts ->> 'events')::int, 0) = 0
+        and coalesce((v_target_counts ->> 'attendance')::int, 0) = 0
+        and coalesce((v_target_counts ->> 'duty_entries')::int, 0) = 0
+        and coalesce((v_target_counts ->> 'monthly_reports')::int, 0) = 0
+        and coalesce((v_target_counts ->> 'activity_log')::int, 0) = 0
+      )
+    ),
+    'records_stay_in_current', jsonb_build_object(
+      'events', coalesce((v_live_counts ->> 'events')::int, 0),
+      'attendance', coalesce((v_live_counts ->> 'attendance')::int, 0),
+      'duty_entries', coalesce((v_live_counts ->> 'duty_entries')::int, 0),
+      'duty_commitments', coalesce((v_live_counts ->> 'duty_commitments')::int, 0),
+      'monthly_reports', coalesce((v_live_counts ->> 'monthly_reports')::int, 0),
+      'activity_log', coalesce((v_live_counts ->> 'activity_log')::int, 0),
+      'instruments', coalesce((v_live_counts ->> 'instruments')::int, 0)
+    ),
+    'records_in_new_semester', jsonb_build_object(
+      'events', coalesce((v_target_counts ->> 'events')::int, 0),
+      'attendance', coalesce((v_target_counts ->> 'attendance')::int, 0),
+      'duty_entries', coalesce((v_target_counts ->> 'duty_entries')::int, 0),
+      'duty_commitments', coalesce((v_target_counts ->> 'duty_commitments')::int, 0),
+      'monthly_reports', coalesce((v_target_counts ->> 'monthly_reports')::int, 0),
+      'activity_log', coalesce((v_target_counts ->> 'activity_log')::int, 0),
+      'instruments', coalesce((v_target_counts ->> 'instruments')::int, 0)
+    ),
+    'members_in_new_semester', v_member_counts,
+    'members_never_removed', true,
+    'records_never_copied', true
+  );
+end;
+$$;
+
+grant execute on function public.lso_semester_switch_preview(text, text, smallint) to anon;
 
 -- ---------------------------------------------------------------------------
 -- 9. Repair API — bring back records that exist anywhere in the database
