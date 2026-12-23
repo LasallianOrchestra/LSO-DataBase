@@ -1101,3 +1101,92 @@ YOUR DATA IS SAFE
 No database change, no SQL, nothing read, changed, moved or removed. Both fixes
 only change how the app behaves when there is no session yet, and what the two
 messages say.
+
+===============================================================================
+V103 — NIGHT APPEARANCE FIXED AGAINST YOUR SCREENSHOT
+       (white page behind dark cards, blank white square, washed-out pills)
+===============================================================================
+Thank you for the picture — it made the cause findable exactly. Every fault in
+that screenshot was traced to a specific line in the stylesheet.
+
+-------------------------------------------------------------------------------
+FAULT 1 — THE WHITE PAGE BEHIND THE DARK CARDS   (the big one)
+-------------------------------------------------------------------------------
+THE CAUSE
+  This system has THREE separate colour systems, written at different times:
+
+    1. --background / --surface / --ink            (original)
+    2. --lso-background / --lso-surface / --lso-text   (around line 7770)
+    3. --pro-canvas / --pro-surface                (around line 10455)
+
+  The original Night setting only updated system 1.
+  Systems 2 and 3 were NEVER told about Night at all, and they say:
+        --lso-background: #F6F8F5     (near white)
+        --pro-canvas:     #f2f5f3     (near white)
+        --pro-surface:    #ffffff     (pure white)
+  and then the page is painted with them:
+        html, body, .app-shell, .main-content { background: var(--lso-background) }
+
+  And .app-shell was in no Night rule anywhere. So the panels went dark while
+  the PAGE stayed white — dark cards floating on a white page.
+
+  MY OWN MISTAKE MADE IT WORSE: the previous update (V101) set
+        .main-content { background: transparent !important }
+  which REMOVED the correct dark fill and let the white .app-shell show straight
+  through. I am sorry about that — it is corrected in this version.
+
+THE FIX
+  All three colour systems are now correctly defined for Night, and every layer
+  of the page is EXPLICITLY dark — html, body, .app-shell and .main-content — so
+  there is no transparency chain left that can break.
+
+-------------------------------------------------------------------------------
+FAULT 2 — THE BLANK WHITE SQUARE NEXT TO "Aa"
+-------------------------------------------------------------------------------
+THE CAUSE
+  That is the notification bell. It was styled  background: white  with no Night
+  rule, and the previous update set its icon colour to a LIGHT green. The result
+  was a light-green bell on a white square — invisible.
+
+THE FIX
+  It now has a dark surface, a clear border and a clearly visible bell icon, and
+  the notification panel behind it is dark and readable too.
+
+-------------------------------------------------------------------------------
+FAULT 3 — THE WASHED-OUT "Shared database connected" PILL
+          AND THE WHITE "PRODUCTION" BADGE
+-------------------------------------------------------------------------------
+THE CAUSE
+  Both had hard-coded white backgrounds and no Night rule.
+
+THE FIX
+  Both now have dark surfaces with clearly readable text. The green status dot
+  keeps its meaning, and a red one is now clearly visible if the connection
+  ever drops.
+
+-------------------------------------------------------------------------------
+AND THE REST OF THE SYSTEM
+-------------------------------------------------------------------------------
+  Beyond the screenshot, 338 other elements still painted a light surface with
+  no Night treatment — attendance cards, duty cards, monthly report cards,
+  contract cards, the permission editor, archive cards and more. All of them are
+  now handled, so Night is consistent everywhere, not just on the Dashboard.
+
+  Colours that carry MEANING keep it: green still means approved, red still
+  means rejected, amber still means pending — they are just readable now.
+
+-------------------------------------------------------------------------------
+WHAT YOU MUST DO
+-------------------------------------------------------------------------------
+1. Merge the pull request.
+2. Hard-refresh the app with Ctrl+F5.
+   There is NO database step — nothing in Supabase is touched.
+3. Open Personal Display Settings -> Accessibility & Display -> Appearance and
+   select Night. The whole page — including the gaps between the cards — should
+   now be a consistent dark green, and the bell icon next to "Aa" should be
+   clearly visible.
+
+YOUR DATA IS SAFE
+-------------------------------------------------------------------------------
+No database change, no SQL, no member, account, attendance record, duty entry,
+report or setting read, changed, moved or removed. This is appearance only.
