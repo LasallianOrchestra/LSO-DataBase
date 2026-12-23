@@ -1,77 +1,113 @@
-LSO SEMESTER MANAGEMENT (V91) — DEPLOYMENT GUIDE
-=================================================
+LSO SEMESTER MANAGEMENT (V92) — DATA SAFETY & RECOVERY GUIDE
+============================================================
 
-WHAT THIS ADDS
---------------
-A "Semester Management" control in the Dashboard / top bar that lets the
-Administrator switch the entire system between independent 1st / 2nd Semester
-record sets, organized by academic year, without deleting, overwriting, or
-mixing any data.
+WHAT HAPPENED (why your duty hours disappeared)
+-----------------------------------------------
+The first version of the Semester Management installer (V91) contained three
+defects that could erase records during a semester transition:
 
-* Each semester keeps its OWN complete record set (members, events, attendance,
-  duty hours, monthly reports, instruments, activity log).
-* Switching simply loads the target semester's record set. The previous semester
-  is archived and preserved — it can be reviewed any time.
-* Member profiles are preserved across semesters; the Administrator can "Carry
-  Over" members from one semester into another without moving their attendance,
-  duty, or report history.
-* Org-wide settings (role permissions, maintenance mode) are intentionally NOT
-  scoped by semester, so they survive switches.
+1. It replaced the role-aware `lso_get_state` installed by the main installer.
+   Besides weakening the privacy boundary, it changed the shared-state contract
+   the app depends on, so a device could cache and then re-save an incomplete
+   record set.
 
-FILES
------
-* LSO_SEMESTER_MANAGEMENT_V91.sql   — the Supabase script (run once).
-* semester-management-v91.js        — the Dashboard UI (already wired in index.html).
-* index.html                        — now loads semester-management-v91.js after
-                                      cloud-staff-v8.js.
+2. "Create semester" created an EMPTY archive bucket for the new semester.
+   When you switched to that semester, the installer loaded the target archive,
+   found an empty snapshot, and wrote the empty snapshot into the live row.
+   Duty hours, attendance, events, monthly reports, and the activity log were
+   replaced by empty values. The same thing happened in the other direction when
+   the archive of the semester you were leaving was missing or empty.
 
-DATABASE CHANGES
+3. Switching replaced data instead of merging it, and it never created a
+   recovery point, so there was nothing to restore from afterwards.
+
+V92 fixes all three and adds recovery.
+
+WHAT V92 CHANGES
 ----------------
-* New table  lso_semesters            (academic_year, semester, label, is_active)
-* New table  lso_semester_archives    (academic_year, semester, snapshot jsonb)
-* system_state gets two columns: active_academic_year, active_semester
-* New RPCs (all idempotent, safe to re-run the script):
-    lso_get_active_semester(p_token)
-    lso_list_semesters(p_token)
-    lso_get_semester_snapshot(p_token, ay, sem)   -- read-only reference
-    lso_create_semester(p_token, ay, sem, label)  -- Administrator
-    lso_set_active_semester(p_token, ay, sem)     -- Administrator
-    lso_carry_over_members(p_token, sAy, sSem, tAy, tSem, class) -- Administrator
-* lso_get_state now also returns active_academic_year / active_semester.
+A. `lso_get_state` is role-aware again.
+   Trainee/Probationary accounts again receive only their own linked records
+   (V85 scoping, with a safe fallback). The active semester is added as two
+   extra fields only.
 
-HOW TO INSTALL
---------------
-1. Open Supabase SQL Editor for your project.
-2. If you have not already, run the main installer first
-   (LSO_SUPABASE_COMPLETE_INSTALL_V89.sql or later).
-3. Paste the ENTIRE contents of LSO_SEMESTER_MANAGEMENT_V91.sql into a new query
-   and click Run. It is one self-contained script.
-4. Deploy the updated app files (index.html + semester-management-v91.js) to your
-   hosting. Refresh the app and log in as an Administrator.
+B. A semester transition can no longer delete data.
+   * The live semester is archived (merged, never replaced).
+   * The target semester is MERGED with what is already live, so the result can
+     only grow or stay the same.
+   * If the target would show FEWER records than the current semester, the
+     switch is refused with a clear message listing exactly what would be lost.
+     Only an explicit Administrator confirmation continues.
 
-FIRST-RUN BEHAVIOR
-------------------
-* The installer seeds one semester: A.Y. 2026-2027 | 1st Semester (active).
-* Your EXISTING live data becomes the 1st Semester exactly as it is today — no
-  records are moved, deleted, or modified.
-* 2nd Semester (and any other A.Y.) starts empty and separate.
+C. Every switch writes a recovery point first.
+   An `lso_semester_backups` row is always written, and a Recovery Center point
+   ("Semester backup ...") is written when the Recovery Center is installed.
 
-USING IT
---------
-* Top-bar badge shows the active A.Y. + semester; click it (or the "Semester
-  Management" nav item / dashboard button) to open the panel.
-* Administrator: enter an Academic Year, pick 1st/2nd Semester, "Create /
-  Register Semester", then "Set as Active Semester". A confirmation appears, and
-  if you have unsaved changes they are saved to the CURRENT semester first.
-* "Carry Over Members" copies member profiles from a source semester into a
-  target semester (optional classification override); existing target members are
-  kept.
-* "View" on any semester shows a read-only summary (counts + member sample) for
-  reference.
+D. A permanent member database (`lso_member_directory`).
+   Members are never erased by a semester switch, and an empty member list in
+   one semester cannot remove existing profiles.
 
-SAFETY
-------
-* Switching never deletes data — it archives the current semester and loads the
-  target's independent record set.
-* The script is idempotent (IF NOT EXISTS guards) and contains no unsupported
-  PostgreSQL functions (validated with pglast; 0 jsonb_object_length calls).
+E. New read-only health report and Administrator-only repair RPCs:
+   * `lso_semester_health(p_token)` — shows where duty hours, members, attendance,
+     and reports exist: live data, semester archives, automatic semester backups,
+     and Recovery Center points.
+   * `lso_semester_restore_records(p_token, p_scope, p_backup_id)` — merges every
+     recoverable record back into the active semester (nothing is deleted).
+   * `lso_semester_restore_duty_from_log(p_token)` — rebuilds duty entries and
+     commitments from the recorded activity log (server side).
+   * `lso_semester_resync(p_token)` — repairs the active-semester pointer.
+   * `lso_set_active_semester(p_token, ay, sem, p_force)` — now with the safety
+     guard described in B.
+
+F. App changes (`semester-management-v91.js`, already wired in index.html):
+   * Pending local changes are flushed to the shared database BEFORE switching;
+     if anything is still unsaved, the switch is cancelled instead of losing it.
+   * New "Data Protection & Recovery" card with "Check Records" and
+     "Restore Missing Records" buttons.
+
+HOW TO FIX YOUR DATA NOW (in this order)
+----------------------------------------
+STEP 1 — See what the database still has (read-only, changes nothing).
+  Open Supabase SQL Editor, paste LSO_SEMESTER_DATA_DIAGNOSTIC.sql, Run.
+  Read result 7: "total_duty_entries_in_database".
+    * Above 0 -> your duty entries are still in the database and can be restored.
+    * Below 0 -> skip to STEP 3 and send me the diagnostic output.
+
+STEP 2 — Install V92 (required before repairing).
+  In Supabase SQL Editor paste the whole LSO_SEMESTER_MANAGEMENT_V91.sql, Run.
+  It is idempotent, it does not delete anything, and it ends with a verification
+  row (semester counts, permanent member count, live duty entries).
+
+STEP 3 — Restore the records.
+  In the app, sign in as Administrator, open "Semester Management" (top-bar badge
+  or nav item) -> "Data Protection & Recovery":
+    1. Press "Check Records". It lists every place where records are stored.
+    2. Press "Restore Missing Records". It merges back whatever is missing, then
+       re-checks. Your duty hours, attendance, and members reappear without
+       touching anything else.
+
+STEP 4 — Also use the existing Duty Hours recovery (optional, client side).
+  Duty Hours -> "Restore Missing Sessions" rebuilds sessions from the activity
+  log. Run it after STEP 3 if anything is still missing.
+
+STEP 5 — Verify, then switch safely.
+  Switch semesters only through the Semester Management panel. If the switch
+  would remove records, the system now refuses and tells you exactly what would
+  be lost instead of silently emptying your data.
+
+WHAT IF THE RECORDS ARE NOT IN THE DATABASE AT ALL
+-------------------------------------------------
+If result 7 in the diagnostic is 0, the entries are only in a browser cache or a
+file backup. Then:
+  * Try the same browser/device where they were entered (local cache) and export
+    a Complete System Backup from the System page.
+  * Check the Recovery Center points listed by the diagnostic (result 5) and
+    restore the newest point that still contains the entries. Restoring a point
+    creates an automatic point of the current state first, so nothing is lost.
+  * Send me the diagnostic output and I will give you a targeted restore script.
+
+NOTES
+-----
+* This installer is idempotent and safe to re-run.
+* It never deletes records; every write is a merge.
+* Settings (role permissions, maintenance mode) are still organization-wide and
+  are never swapped by a semester change.
