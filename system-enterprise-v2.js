@@ -373,11 +373,34 @@
     grid.insertAdjacentHTML('beforeend', `<label class="field"><span>Default Trainee Duty Hours</span><input id="settingDefaultTraineeDutyHours" min="0" type="number" step="1" placeholder="30"/></label><label class="field"><span>Default Probationary Duty Hours</span><input id="settingDefaultProbationaryDutyHours" min="0" type="number" step="1" placeholder="30"/></label><label class="field"><span>Duty Completion Alert (%)</span><input id="settingDutyCompletionAlert" min="50" max="100" type="number" step="1" placeholder="100"/></label>`);
     renderDutySettings();
   }
+  // V97: this panel and management-attendance-member-info-v4.js both write the
+  // SAME three boxes, and they used different formulas — so whichever ran last
+  // won, and a saved value could be replaced by a different number. Both now
+  // obey one shared rule and one shared guard:
+  //   * a box the Administrator is editing is NEVER overwritten;
+  //   * the box shows the saved hours exactly, or stays EMPTY when nothing has
+  //     been configured, instead of showing a misleading "30".
   function renderDutySettings() {
     const s = settings();
-    if (el('settingDefaultTraineeDutyHours')) el('settingDefaultTraineeDutyHours').value = Number.isFinite(Number(s.defaultTraineeDutyMinutes)) ? Number(s.defaultTraineeDutyMinutes) / 60 : 30;
-    if (el('settingDefaultProbationaryDutyHours')) el('settingDefaultProbationaryDutyHours').value = Number.isFinite(Number(s.defaultProbationaryDutyMinutes)) ? Number(s.defaultProbationaryDutyMinutes) / 60 : 30;
-    if (el('settingDutyCompletionAlert')) el('settingDutyCompletionAlert').value = Number(s.dutyCompletionAlertPercent) || 100;
+    const guard = window.LSOSettingsEditGuard;
+    const put = (id, value) => {
+      if (guard && guard.isEdited && guard.isEdited(id)) return;
+      const node = el(id);
+      if (node) node.value = value;
+    };
+    const hoursFromMinutes = (minutes) => {
+      if (minutes === undefined || minutes === null || minutes === '') return '';
+      const n = Number(minutes);
+      if (!Number.isFinite(n) || n <= 0) return '';
+      return Math.round((n / 60) * 100) / 100;
+    };
+    put('settingDefaultTraineeDutyHours', hoursFromMinutes(s.defaultTraineeDutyMinutes));
+    put('settingDefaultProbationaryDutyHours', hoursFromMinutes(s.defaultProbationaryDutyMinutes));
+    put('settingDutyCompletionAlert', Number(s.dutyCompletionAlertPercent) || 100);
+    const traineeInput = el('settingDefaultTraineeDutyHours');
+    if (traineeInput) traineeInput.placeholder = 'Not configured';
+    const probationaryInput = el('settingDefaultProbationaryDutyHours');
+    if (probationaryInput) probationaryInput.placeholder = 'Not configured';
   }
   function dutyMemberIds(period) { return window.LSODutyHours?.getRosterMembers?.(period, 'Active') || []; }
   function calculateDutyPeriod(data, memberId, semester, period) {
@@ -409,15 +432,97 @@
     const cert = el('printDutyCertification'); if (!cert) return;
     cert.disabled = !window.LSODutyHours?.getSelectedMemberId?.();
   }
+  // V97 — "Apply Default Requirements" now follows the saved Governance settings.
+  //
+  // THREE BUGS FIXED HERE:
+  //
+  // 1. It read the wrong number. `Number(x) || 1800` silently replaced a saved
+  //    value of 0 (or a missing one) with 30 hours, so the button applied 30h
+  //    even when the Administrator had saved 100h. The saved value is now used
+  //    exactly, and if no default has EVER been configured the button says so
+  //    instead of inventing 30 hours.
+  //
+  // 2. It ignored members who already had a requirement. The old test
+  //    `if (!Number(commitment))` only wrote when the existing value was zero, so
+  //    raising the default from 30h to 100h changed NOTHING and the button
+  //    looked broken. Existing commitments that still equal the PREVIOUS default
+  //    are now updated to the new one. A requirement an Administrator typed by
+  //    hand is never touched.
+  //
+  // 3. It applied to whichever semester Duty Hours happened to show. It now
+  //    applies to the semester currently open, and says which one.
+  function savedDutyDefaults() {
+    const s = settings();
+    const readMinutes = (value) => {
+      if (value === undefined || value === null || value === '') return null;
+      const n = Number(value);
+      // V97: 0 is not a real Duty Hours requirement — it means "never set".
+      if (!Number.isFinite(n) || n <= 0) return null;
+      return Math.round(n);
+    };
+    return {
+      trainee: readMinutes(s.defaultTraineeDutyMinutes),
+      probationary: readMinutes(s.defaultProbationaryDutyMinutes),
+      previousTrainee: readMinutes(s.__lsoPreviousTraineeDutyMinutes),
+      previousProbationary: readMinutes(s.__lsoPreviousProbationaryDutyMinutes)
+    };
+  }
+
   function applyDefaultDutyRequirements() {
     if (!can('manageDutyRequirements')) return toast('Administrator or Membership access is required.', true);
-    const s = settings(); const trainee = Math.max(0, Number(s.defaultTraineeDutyMinutes) || 1800); const probationary = Math.max(0, Number(s.defaultProbationaryDutyMinutes) || 1800);
-    const data = dutyData(); const semester = window.LSODutyHours?.getActiveSemester?.() || 'First Semester'; let changed = 0;
-    [['Trainee Period',trainee],['Probationary Period',probationary]].forEach(([period,minutes]) => dutyMemberIds(period).forEach((memberId) => {
-      data.commitments[memberId] = data.commitments[memberId] || {}; data.commitments[memberId][semester] = data.commitments[memberId][semester] || { trainee:0, probationary:0 };
-      const key = period === 'Probationary Period' ? 'probationary' : 'trainee'; if (!Number(data.commitments[memberId][semester][key])) { data.commitments[memberId][semester][key] = minutes; changed += 1; }
-    }));
-    window.LSODutyHours?.persistData?.(data,{ action:'Applied default Duty Hours requirements', details:`${semester} • ${changed} member records` }); window.LSODutyHours?.refresh?.(); renderDutyEnhancements(); toast(`${changed} Duty Hours requirement${changed===1?'':'s'} applied.`);
+    const defaults = savedDutyDefaults();
+
+    // Nothing configured in Governance -> say so, do not invent a number.
+    if (defaults.trainee === null && defaults.probationary === null) {
+      return toast('Set "Default Trainee Duty Hours" and "Default Probationary Duty Hours" in Governance → Automation Settings → Recruitment & Monitoring Rules, press Save Settings, then try again.', true);
+    }
+
+    const s = settings();
+    const trainee = defaults.trainee !== null ? defaults.trainee : 0;
+    const probationary = defaults.probationary !== null ? defaults.probationary : 0;
+    const data = dutyData();
+    const semester = window.LSODutyHours?.getActiveSemester?.() || 'First Semester';
+    let created = 0;
+    let updated = 0;
+
+    [['Trainee Period', trainee, 'trainee', defaults.previousTrainee],
+     ['Probationary Period', probationary, 'probationary', defaults.previousProbationary]
+    ].forEach(([period, minutes, key, previousDefault]) => {
+      if (!minutes && minutes !== 0) return;
+      if (defaults[key === 'trainee' ? 'trainee' : 'probationary'] === null) return;
+      dutyMemberIds(period).forEach((memberId) => {
+        data.commitments[memberId] = data.commitments[memberId] || {};
+        data.commitments[memberId][semester] = data.commitments[memberId][semester] || { trainee: 0, probationary: 0 };
+        const current = Number(data.commitments[memberId][semester][key]) || 0;
+        if (!current) {
+          // No requirement yet -> set the default.
+          data.commitments[memberId][semester][key] = minutes;
+          created += 1;
+        } else if (previousDefault !== null && current === previousDefault && current !== minutes) {
+          // Still exactly the previous default -> follow the new default.
+          // A hand-typed requirement never matches and is left alone.
+          data.commitments[memberId][semester][key] = minutes;
+          updated += 1;
+        }
+      });
+    });
+
+    const changed = created + updated;
+    if (!changed) {
+      return toast('Every member already has a Duty Hours requirement for ' + semester + '. Nothing was changed. To set one member by hand, open their record in Duty Hours.');
+    }
+
+    window.LSODutyHours?.persistData?.(data, {
+      action: 'Applied default Duty Hours requirements',
+      details: `${semester} • ${Math.round(trainee / 60)}h Trainee / ${Math.round(probationary / 60)}h Probationary • ${created} new, ${updated} updated`
+    });
+    window.LSODutyHours?.refresh?.();
+    renderDutyEnhancements();
+
+    const parts = [];
+    if (created) parts.push(`${created} new`);
+    if (updated) parts.push(`${updated} updated`);
+    toast(`Default Duty Hours applied to ${semester}: ${Math.round(trainee / 60)}h Trainee / ${Math.round(probationary / 60)}h Probationary (${parts.join(', ')}).`);
   }
   /*
    * Duty Hours Certification popup. The print sheet keeps the official brand

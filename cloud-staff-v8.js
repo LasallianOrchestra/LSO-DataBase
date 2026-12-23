@@ -1269,6 +1269,66 @@
     return cloneState();
   }
 
+  // ---------------------------------------------------------------------------
+  // V97 — Semester switch support.
+  //
+  // After the Administrator switches semester, the shared database holds the NEW
+  // semester's records. But applyState() deliberately SKIPS any column that is
+  // still marked "dirty" in this browser (see the dirtyVersions guard above), so
+  // the previous semester's attendance, duty hours and monthly reports survived
+  // in the local cache and stayed on screen. That is why the 1st Semester's
+  // records were still visible after entering the 2nd.
+  //
+  // Two functions fix it without ever losing work:
+  //
+  //  * prepareForSemesterSwitch()  pushes every pending local change to the
+  //    CURRENT semester first, so it is archived into the semester it belongs
+  //    to. Nothing is thrown away.
+  //  * reloadForSemesterSwitch()   clears the stale "dirty" markers for the
+  //    record columns and re-reads the server, so the browser shows exactly the
+  //    semester the database is now in — and nothing from the previous one.
+  // ---------------------------------------------------------------------------
+  const SEMESTER_SCOPED_COLUMNS = ['events', 'attendance', 'duty_hours', MONTHLY_COMPAT_COLUMN, 'instruments', 'activity_log'];
+
+  async function prepareForSemesterSwitch() {
+    if (!sessionToken) return { flushed: false, reason: 'no-session' };
+    const pendingBefore = [...dirtyVersions.keys()];
+    if (!pendingBefore.length) return { flushed: true, pending: [] };
+    try {
+      await flushDirty();
+    } catch (error) {
+      // Report, but never block the switch itself — the caller decides.
+      return { flushed: false, pending: pendingBefore, error: String(error?.message || error) };
+    }
+    return { flushed: true, pending: pendingBefore, remaining: [...dirtyVersions.keys()] };
+  }
+
+  async function reloadForSemesterSwitch() {
+    if (!sessionToken) throw new Error('No active shared-database session.');
+    // The server is now the single source of truth for the new semester. Any
+    // remaining local marker for a record column refers to the PREVIOUS
+    // semester, which has already been archived — keeping it would push old
+    // records into the new semester, which is exactly what must never happen.
+    SEMESTER_SCOPED_COLUMNS.forEach((column) => {
+      dirtyVersions.delete(column);
+      dirtyFingerprints.delete(column);
+      permissionBlocked.delete(column);
+      permissionRetries.delete(column);
+      conflicts.delete(column);
+    });
+    persistDirtyMarkers();
+
+    const [nextState, meta] = await Promise.all([
+      rpc('lso_get_state', { p_token: sessionToken }),
+      getStateMetaV69()
+    ]);
+    if (meta?.columnVersions) nextState.column_versions = meta.columnVersions;
+    markConnectionSuccess({ synchronized: true });
+    applyState(nextState, 'semester-switch');
+    status('online', 'Shared database connected');
+    return cloneState();
+  }
+
   function buildLegacyState() {
     const result = {};
     let monthlyReports = {};
@@ -1835,6 +1895,8 @@
     getSessionToken: () => sessionToken,
     getSessionAccount: () => sessionAccount ? { ...sessionAccount } : null,
     loadSharedState,
+    prepareForSemesterSwitch,
+    reloadForSemesterSwitch,
     cloneState,
     hasLegacyData: () => hasMeaningfulData(buildLegacyState()),
     isCloudEmpty,

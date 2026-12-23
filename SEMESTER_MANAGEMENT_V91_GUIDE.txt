@@ -472,3 +472,147 @@ The fix is in the panel's JavaScript only. Your database was already correct.
 
 You do NOT need to re-run the SQL installer for this fix. Running it again is
 harmless and keeps the earlier V95 protections in place.
+
+===============================================================================
+V97 — THREE FIXES: SEMESTER LINKING, ISOLATED RECORDS, GOVERNANCE SETTINGS
+===============================================================================
+Everything below was traced to a specific line of code, and every fix was tested
+against the exact situation you described before it was accepted.
+
+-------------------------------------------------------------------------------
+FIX 1 — ATTENDANCE AND DUTY HOURS NOW FOLLOW THE GLOBAL SEMESTER
+         (and you can still override them by hand)
+-------------------------------------------------------------------------------
+WHAT WAS WRONG
+  Semester Management announced a change with an event called
+  "lso:semester-changed" — but NOTHING in the whole application was listening to
+  it. Attendance kept its own variable (window.LSOAttendanceSemester) and Duty
+  Hours kept a private one (activeSemester). Neither was ever told about a
+  semester switch, so both stayed on whatever they showed before.
+
+WHAT IS FIXED
+  * A new file, semester-sync-v97.js, links both modules to the global semester.
+  * Entering the 1st or 2nd Semester in Semester Management now moves Attendance
+    and Duty Hours to the same semester automatically.
+  * Each module shows a small status line under its 1st/2nd Semester buttons:
+        "Automatic — following the global semester: 2nd Semester."
+  * MANUAL OVERRIDE STILL WORKS. Pressing 1st or 2nd Semester inside Attendance
+    or Duty Hours works exactly as before, and that module alone switches to
+        "Manual view: 1st Semester — the organisation is in 2nd Semester."
+  * A "Follow global semester" button puts that module back to automatic.
+
+  NOTHING IS WRITTEN BY THIS. It only changes which semester is being VIEWED.
+
+-------------------------------------------------------------------------------
+FIX 2 — NO DATA IS SHOWN IN A SEMESTER WHERE IT WAS NEVER ENTERED
+         (Attendance, Duty Hours and Monthly Report)
+-------------------------------------------------------------------------------
+WHAT WAS WRONG — three separate causes.
+
+  (a) The browser kept the old semester's records.
+      After a switch, the app re-read the shared database. But the loader
+      deliberately SKIPS any record column still marked "pending" in this
+      browser. So the 1st Semester's attendance, duty hours and monthly reports
+      survived in the browser's cache and stayed on screen — which is exactly
+      why you could still see them after entering the 2nd Semester.
+
+      FIXED: the switch now does this, in this order:
+        1. Any unsaved work is SAVED FIRST, into the semester it belongs to.
+        2. The database performs the switch.
+        3. The browser reloads the shared records CLEANLY, discarding the stale
+           markers for record columns only.
+      If step 1 cannot save your unsaved work, the switch STOPS and tells you,
+      so nothing can ever be lost.
+
+  (b) Nothing re-drew after the switch.
+      Even with correct data, the panels kept painting what they had already
+      drawn. Attendance, Duty Hours and Monthly Report are now all re-drawn.
+
+  (c) Monthly Reports were filed under the month alone.
+      A report was stored as reports["2026-12"] with the semester kept only as a
+      field inside it. So the 2nd Semester displayed the 1st Semester's report
+      for the same month, and a NEW report guessed its semester from today's
+      date instead of from Semester Management.
+
+      FIXED: reports are now looked up per semester. Entering the 2nd Semester
+      shows an empty report if you have not filled one in there. Going back to
+      the 1st Semester brings your original report back UNCHANGED.
+
+      NO REPORT IS EVER DELETED, MOVED OR REWRITTEN. Reports from other
+      semesters stay exactly where they are and reappear when you return.
+
+-------------------------------------------------------------------------------
+FIX 3 — GOVERNANCE SETTINGS ARE NOW FOLLOWED BY "APPLY DEFAULT REQUIREMENTS"
+         (Data & Recovery -> Automation Settings -> Recruitment & Monitoring Rules)
+-------------------------------------------------------------------------------
+WHAT WAS WRONG — three separate causes, all reproduced and proven.
+
+  (a) YOUR TYPED VALUE WAS BEING WIPED BEFORE IT WAS SAVED.
+      The Data & Recovery panel re-renders itself whenever the shared database
+      reports any change. That re-render rewrote every settings box from stored
+      values — so after you typed 100 into "Default Trainee Duty Hours", a
+      background sync silently put the OLD number back before "Save Settings"
+      read it. The button still said "saved", but the old figure was what got
+      written. This is why "it saves, but it is not following".
+
+      PROVEN BY TEST: typing 100, then a background re-render, changed the box
+      back to 30, and the save then stored 30 hours instead of 100.
+
+      FIXED: any settings box you have typed into is remembered and is NEVER
+      overwritten by a background re-render. The memory clears only when you
+      actually press "Save Settings". The confirmation message now states the
+      real saved numbers, e.g.
+        "Settings saved. Default Duty Hours: 100h Trainee / 50h Probationary."
+
+  (b) "APPLY DEFAULT REQUIREMENTS" INVENTED 30 HOURS.
+      It read the setting as `Number(value) || 1800`, so a saved value of 0 — or
+      a missing one — silently became 30 hours. It also never updated anyone who
+      already had a requirement, so raising the default from 30h to 100h changed
+      NOTHING at all and the button looked broken.
+
+      PROVEN BY TEST: with members already on 30h, changing the default to 100h
+      and pressing the button again left every member on 30h.
+
+      FIXED:
+        * The saved value is used exactly. If nothing has been configured, the
+          button says so plainly instead of inventing 30 hours.
+        * Members who still carry the PREVIOUS default are updated to the new
+          default. A requirement you typed by hand for a member is NEVER touched.
+        * The message tells you exactly what happened, for example:
+          "Default Duty Hours applied to 2nd Semester: 100h Trainee / 50h
+           Probationary (4 updated)."
+
+  (c) TWO DIFFERENT PIECES OF CODE WERE FIGHTING OVER THE SAME BOXES.
+      The three Duty Hours settings boxes are drawn by one file and also written
+      by another, and the two used different formulas. Whichever ran last won.
+      FIXED: both now use one shared rule and one shared guard, and an
+      unconfigured box shows "Not configured" instead of a misleading "30".
+
+-------------------------------------------------------------------------------
+WHAT YOU MUST DO
+-------------------------------------------------------------------------------
+1. Merge the pull request.
+2. Hard-refresh the app with Ctrl+F5 so the browser loads the new files.
+3. Check each fix:
+
+   FIX 1 — open Attendance and Duty Hours. Under the 1st/2nd Semester buttons
+   you should see "Automatic — following the global semester: ...". Switch
+   semester in Semester Management and both should follow. Press 1st/2nd Semester
+   yourself to override; press "Follow global semester" to go back to automatic.
+
+   FIX 2 — enter the 2nd Semester. Attendance, Duty Hours and the Monthly Report
+   should be empty if you have not entered anything there. Return to the 1st
+   Semester and your records should be exactly as you left them.
+
+   FIX 3 — Data & Recovery -> Automation Settings -> Recruitment & Monitoring
+   Rules. Set "Default Trainee Duty Hours" to 100, press "Save Settings" (the
+   message will confirm 100h), then go to Duty Hours and press
+   "Apply Default Requirements". It should apply 100h and say so.
+
+YOUR DATA IS SAFE
+-------------------------------------------------------------------------------
+No database table, no SQL file and no stored record was changed by these fixes.
+Attendance, Duty Hours and Monthly Report records are never deleted, moved or
+overwritten. The only values that can change are Duty Hours REQUIREMENTS, and
+only when they still match the previous default — anything you typed by hand is
+left alone.

@@ -1833,17 +1833,79 @@
     if (currentAccount()?.username === username) window.LSOAuth?.signOut?.();
   }
 
-  // Settings and timeline automation
+  // ---------------------------------------------------------------------------
+  // V97 — an Administrator's unsaved settings must survive background sync.
+  //
+  // BUG THIS FIXES: the Data & Recovery view re-renders itself whenever the
+  // shared database reports a change (see scheduleCloudRefresh -> refreshView).
+  // renderSettings() then rewrote every input from stored values, so a value the
+  // Administrator had just typed — for example "Default Trainee Duty Hours: 100"
+  // — was silently replaced by the OLD stored value BEFORE "Save Settings" read
+  // it. The button still said "saved", but the old number was what got written,
+  // so "Apply Default Requirements" then applied the wrong figure.
+  //
+  // Fields the Administrator has touched are now remembered and are never
+  // overwritten by a background re-render. The memory is cleared only when the
+  // settings are actually saved.
+  // ---------------------------------------------------------------------------
+  const SETTINGS_INPUT_IDS = [
+    'settingTraineeDays', 'settingProbationaryDays', 'settingRegular1Days',
+    'settingAlertDays', 'settingAttendanceThreshold',
+    'settingDefaultTraineeDutyHours', 'settingDefaultProbationaryDutyHours',
+    'settingDutyCompletionAlert'
+  ];
+  const editedSettingFields = new Set();
+
+  function markSettingEdited(id) {
+    if (SETTINGS_INPUT_IDS.includes(id)) editedSettingFields.add(id);
+  }
+
+  function clearEditedSettingFields() {
+    editedSettingFields.clear();
+  }
+
+  function settingFieldIsProtected(id) {
+    return editedSettingFields.has(id);
+  }
+
+  // V97: system-enterprise-v2.js renders the same three Duty Hours boxes with
+  // its own copy of this logic. Both now consult this single guard so they can
+  // never overwrite a value the Administrator is in the middle of typing.
+  window.LSOSettingsEditGuard = {
+    isEdited: (id) => editedSettingFields.has(id),
+    markEdited: (id) => markSettingEdited(id),
+    clear: () => clearEditedSettingFields()
+  };
+
   function renderSettings() {
     const settings = loadSettings();
-    if (el('settingTraineeDays')) el('settingTraineeDays').value = settings.traineeDays || '';
-    if (el('settingProbationaryDays')) el('settingProbationaryDays').value = settings.probationaryDays || '';
-    if (el('settingRegular1Days')) el('settingRegular1Days').value = '';
-    if (el('settingAlertDays')) el('settingAlertDays').value = settings.alertDays || 30;
-    if (el('settingAttendanceThreshold')) el('settingAttendanceThreshold').value = settings.attendanceThreshold || 75;
-    if (el('settingDefaultTraineeDutyHours')) el('settingDefaultTraineeDutyHours').value = Math.max(0, Number(settings.defaultTraineeDutyMinutes || 0) / 60) || 30;
-    if (el('settingDefaultProbationaryDutyHours')) el('settingDefaultProbationaryDutyHours').value = Math.max(0, Number(settings.defaultProbationaryDutyMinutes || 0) / 60) || 30;
-    if (el('settingDutyCompletionAlert')) el('settingDutyCompletionAlert').value = Math.min(100, Math.max(1, Number(settings.dutyCompletionAlertPercent) || 80));
+    // V97: never overwrite a field the Administrator is still editing.
+    const put = (id, value) => {
+      if (settingFieldIsProtected(id)) return;
+      const node = el(id);
+      if (node) node.value = value;
+    };
+    put('settingTraineeDays', settings.traineeDays || '');
+    put('settingProbationaryDays', settings.probationaryDays || '');
+    put('settingRegular1Days', '');
+    put('settingAlertDays', settings.alertDays || 30);
+    put('settingAttendanceThreshold', settings.attendanceThreshold || 75);
+    // V97: show exactly what is saved, and leave the box EMPTY when nothing has
+    // been configured. The old `|| 30` made an unconfigured system claim 30 hours
+    // and then apply 30 hours, which is what made the settings look wrong.
+    const dutyHours = (minutes) => {
+      if (minutes === undefined || minutes === null || minutes === '') return '';
+      const n = Number(minutes);
+      if (!Number.isFinite(n) || n <= 0) return '';
+      return Math.round((n / 60) * 100) / 100;
+    };
+    put('settingDefaultTraineeDutyHours', dutyHours(settings.defaultTraineeDutyMinutes));
+    put('settingDefaultProbationaryDutyHours', dutyHours(settings.defaultProbationaryDutyMinutes));
+    const traineeBox = el('settingDefaultTraineeDutyHours');
+    if (traineeBox) traineeBox.placeholder = 'Not configured';
+    const probationaryBox = el('settingDefaultProbationaryDutyHours');
+    if (probationaryBox) probationaryBox.placeholder = 'Not configured';
+    put('settingDutyCompletionAlert', Math.min(100, Math.max(1, Number(settings.dutyCompletionAlertPercent) || 80)));
     updateTimelineHelp();
   }
 
@@ -1869,14 +1931,28 @@
       attendanceThreshold: Math.min(100, Math.max(1, Number(el('settingAttendanceThreshold').value) || 75)),
       defaultTraineeDutyMinutes: hoursToMinutes('settingDefaultTraineeDutyHours', 'defaultTraineeDutyMinutes'),
       defaultProbationaryDutyMinutes: hoursToMinutes('settingDefaultProbationaryDutyHours', 'defaultProbationaryDutyMinutes'),
-      dutyCompletionAlertPercent: Math.min(100, Math.max(1, Number(el('settingDutyCompletionAlert')?.value) || Number(existing.dutyCompletionAlertPercent) || 80))
+      dutyCompletionAlertPercent: Math.min(100, Math.max(1, Number(el('settingDutyCompletionAlert')?.value) || Number(existing.dutyCompletionAlertPercent) || 80)),
+      // V97: remember the previous default so "Apply Default Requirements" can
+      // tell a member who still carries the OLD default apart from a requirement
+      // an Administrator typed by hand. Only the former is updated.
+      __lsoPreviousTraineeDutyMinutes: Number.isFinite(Number(existing.defaultTraineeDutyMinutes))
+        ? Number(existing.defaultTraineeDutyMinutes)
+        : null,
+      __lsoPreviousProbationaryDutyMinutes: Number.isFinite(Number(existing.defaultProbationaryDutyMinutes))
+        ? Number(existing.defaultProbationaryDutyMinutes)
+        : null
     };
     saveSettings(settings);
+    // V97: the Administrator's edits are now safely stored, so the fields may
+    // follow the database again.
+    clearEditedSettingFields();
     logActivity('Updated system settings', 'Settings', `Alerts: ${settings.alertDays} days • Attendance threshold: ${settings.attendanceThreshold}% • Duty defaults: ${Math.round(settings.defaultTraineeDutyMinutes / 60)}h Trainee / ${Math.round(settings.defaultProbationaryDutyMinutes / 60)}h Probationary`);
     updateTimelineHelp();
     renderAlerts();
     window.dispatchEvent(new CustomEvent('lso:settings-changed', { detail: settings }));
-    toast('Automation and Duty Hours settings saved.');
+    // V97: confirm the ACTUAL saved numbers, so a wrong value can never be
+    // accepted silently again.
+    toast(`Settings saved. Default Duty Hours: ${Math.round(settings.defaultTraineeDutyMinutes / 60)}h Trainee / ${Math.round(settings.defaultProbationaryDutyMinutes / 60)}h Probationary.`);
   }
 
   function timelineConfigured(settings = loadSettings()) {
@@ -2184,6 +2260,21 @@
       if (!hasOtherDates && timelineConfigured()) applyTimelineDefaults(false);
     });
     el('saveSystemSettings').addEventListener('click', handleSaveSettings);
+    // V97: remember which settings the Administrator has touched, so a background
+    // sync can never overwrite them before "Save Settings" is pressed.
+    // Delegated on the document, because the three Duty Hours boxes
+    // (Default Trainee / Default Probationary / Completion Alert) are injected
+    // into this panel LATER by system-enterprise-v2.js and do not exist yet.
+    if (!document.__lsoSettingEditWired) {
+      document.__lsoSettingEditWired = true;
+      const noteSettingEdit = (event) => {
+        const target = event.target;
+        if (!target || !target.id) return;
+        if (SETTINGS_INPUT_IDS.includes(target.id)) markSettingEdited(target.id);
+      };
+      document.addEventListener('input', noteSettingEdit, true);
+      document.addEventListener('change', noteSettingEdit, true);
+    }
     el('backupCompleteSystem').addEventListener('click', completeBackup);
     el('restoreCompleteSystem').addEventListener('change', (event) => { if (event.target.files[0]) restoreCompleteBackup(event.target.files[0]); });
     el('clearActivityLog').addEventListener('click', clearActivityLog);
