@@ -107,6 +107,39 @@ create table if not exists public.lso_member_directory (
 -- ---------------------------------------------------------------------------
 -- 2. Active-semester pointer on system_state
 -- ---------------------------------------------------------------------------
+-- V92b: create every shared collection column that is missing.
+-- Some projects never ran the Duty Hours / monthly-report upgrades, so
+-- system_state has no duty_hours (or activity_log, monthly_reports, ...)
+-- column at all. Without these lines this installer fails with
+--   ERROR: 42703: column "duty_hours" does not exist
+-- Each statement uses "add column if not exists", so nothing is ever overwritten
+-- and existing data is untouched.
+alter table public.system_state
+  add column if not exists members jsonb not null default '[]'::jsonb,
+  add column if not exists events jsonb not null default '[]'::jsonb,
+  add column if not exists attendance jsonb not null default '[]'::jsonb,
+  add column if not exists instruments jsonb not null default '[]'::jsonb,
+  add column if not exists settings jsonb not null default '{}'::jsonb,
+  add column if not exists activity_log jsonb not null default '[]'::jsonb,
+  add column if not exists duty_hours jsonb not null default '{"version":2,"commitments":{},"entries":[]}'::jsonb,
+  add column if not exists monthly_reports jsonb not null default '{"version":1,"reports":{},"civilStatusByMember":{},"traineeFiles":{}}'::jsonb,
+  add column if not exists column_versions jsonb not null default '{}'::jsonb,
+  add column if not exists updated_at timestamptz not null default now();
+
+-- Repair rows that were created before a column existed (a NULL would break the
+-- app, which expects an array/object).
+update public.system_state set
+  members         = coalesce(members, '[]'::jsonb),
+  events          = coalesce(events, '[]'::jsonb),
+  attendance      = coalesce(attendance, '[]'::jsonb),
+  instruments     = coalesce(instruments, '[]'::jsonb),
+  settings        = coalesce(settings, '{}'::jsonb),
+  activity_log    = coalesce(activity_log, '[]'::jsonb),
+  duty_hours      = case when jsonb_typeof(duty_hours) = 'object' then duty_hours else '{"version":2,"commitments":{},"entries":[]}'::jsonb end,
+  monthly_reports = case when jsonb_typeof(monthly_reports) = 'object' then monthly_reports else '{"version":1,"reports":{},"civilStatusByMember":{},"traineeFiles":{}}'::jsonb end,
+  column_versions = coalesce(column_versions, '{}'::jsonb)
+where id = 1;
+
 alter table public.system_state
   add column if not exists active_academic_year text;
 
