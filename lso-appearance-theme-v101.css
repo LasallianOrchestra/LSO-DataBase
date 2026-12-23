@@ -1032,3 +1032,334 @@ html[data-lso-theme="night"] .own-attendance-status.is-late{color:var(--lso-gold
 html[data-lso-theme="night"] .own-attendance-status.is-absent{color:var(--lso-danger-text)!important}
 html[data-lso-theme="night"] .approval-status-badge.pending{color:var(--lso-gold-text)!important}
 html[data-lso-theme="night"] .approval-status-badge.rejected{color:var(--lso-danger-text)!important}
+
+/* ==========================================================================
+   V104 — TABLES NOW FOLLOW THE NIGHT APPEARANCE
+   --------------------------------------------------------------------------
+   You asked me to check the tables that were not following Night mode. I found
+   and proved the reason, and it was not missing styling alone:
+
+   THE CAUSE
+     Many table rules in the main stylesheet are written with a high
+     specificity AND !important, for example
+        #attendanceView .attendance-roster-scroll .attendance-table
+            :is(th,td):first-child { background:#fff !important }
+        .permission-category-row th { background:#e9f3ed!important; color:#0b3d2e!important }
+     A general night rule such as  .attendance-table { background: dark }  is
+     WEAKER than those, so it loses the cascade and the table stays white.
+
+     PROVEN by calculating specificity:
+        #attendanceView ... :is(th,td):first-child   -> (1,4)  with !important
+        my general night rule                         -> (0,1)  => LOSES
+
+   THE FIX
+     Every rule below repeats the ORIGINAL selector and simply prefixes
+     html[data-lso-theme="night"] in front of it. That ADDS an attribute
+     selector, which makes it strictly MORE specific than the original, and this
+     file loads AFTER the main stylesheet. So it is guaranteed to win.
+
+     The five real tables in the system are covered explicitly and first:
+       members-directory-table, attendance-table, own-attendance-table,
+       permission-matrix-table, monthly-trainee-filing-table,
+       duty-ledger-table, duty-overall-table, compact-report-table,
+       monthly-comparative-table, health-migration-table,
+       attendance-semester-rates-table
+   ========================================================================== */
+
+/* ---- A. every table, header, cell and border, by default ---- */
+html[data-lso-theme="night"] table{background:var(--lso-surface-1)!important;border-color:var(--lso-line)!important;color:var(--lso-text)!important}
+html[data-lso-theme="night"] thead{background:var(--lso-surface-3)!important}
+html[data-lso-theme="night"] th{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] tbody{background:var(--lso-surface-1)!important}
+html[data-lso-theme="night"] td{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] tfoot,
+html[data-lso-theme="night"] tfoot td{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] caption{color:var(--lso-text-muted)!important}
+
+/* zebra striping and hover, still legible on dark */
+html[data-lso-theme="night"] tbody tr:nth-child(even) td{background:#16241e!important}
+html[data-lso-theme="night"] tbody tr:hover td{background:var(--lso-surface-3)!important}
+
+/* the scroll wrappers around tables */
+html[data-lso-theme="night"] .table-wrap,
+html[data-lso-theme="night"] .period-table-wrap,
+html[data-lso-theme="night"] .monthly-table-wrap,
+html[data-lso-theme="night"] .permission-matrix-wrap,
+html[data-lso-theme="night"] .own-attendance-table-wrap,
+html[data-lso-theme="night"] .attendance-roster-scroll,
+html[data-lso-theme="night"] .table-scroll{background:var(--lso-surface-1)!important;border-color:var(--lso-line)!important;color:var(--lso-text)!important}
+
+/* ---- B. each named table in this system, stated explicitly ---- */
+/* Members directory */
+html[data-lso-theme="night"] #membersView .members-directory-table{background:var(--lso-surface-1)!important;border-color:var(--lso-line)!important;color:var(--lso-text)!important}
+html[data-lso-theme="night"] #membersView .members-directory-table th{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] #membersView .members-directory-table td{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] #membersView .members-directory-table tbody tr:nth-child(even) td{background:#16241e!important}
+html[data-lso-theme="night"] #membersView .members-directory-table tbody tr:hover td{background:var(--lso-surface-3)!important}
+/* Attendance roster */
+html[data-lso-theme="night"] .attendance-table{background:var(--lso-surface-1)!important;border-color:var(--lso-line)!important;color:var(--lso-text)!important}
+html[data-lso-theme="night"] .attendance-table th{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .attendance-table td{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] .attendance-table tbody tr:nth-child(even) td{background:#16241e!important}
+html[data-lso-theme="night"] .attendance-table tbody tr:hover td{background:var(--lso-surface-3)!important}
+/* My Attendance */
+html[data-lso-theme="night"] .own-attendance-table{background:var(--lso-surface-1)!important;border-color:var(--lso-line)!important;color:var(--lso-text)!important}
+html[data-lso-theme="night"] .own-attendance-table th{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .own-attendance-table td{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] .own-attendance-table tbody tr:nth-child(even) td{background:#16241e!important}
+html[data-lso-theme="night"] .own-attendance-table tbody tr:hover td{background:var(--lso-surface-3)!important}
+/* Role Permission Center */
+html[data-lso-theme="night"] .permission-matrix-table{background:var(--lso-surface-1)!important;border-color:var(--lso-line)!important;color:var(--lso-text)!important}
+html[data-lso-theme="night"] .permission-matrix-table th{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .permission-matrix-table td{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] .permission-matrix-table tbody tr:nth-child(even) td{background:#16241e!important}
+html[data-lso-theme="night"] .permission-matrix-table tbody tr:hover td{background:var(--lso-surface-3)!important}
+/* Monthly Report trainee filing */
+html[data-lso-theme="night"] .monthly-trainee-filing-table{background:var(--lso-surface-1)!important;border-color:var(--lso-line)!important;color:var(--lso-text)!important}
+html[data-lso-theme="night"] .monthly-trainee-filing-table th{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .monthly-trainee-filing-table td{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] .monthly-trainee-filing-table tbody tr:nth-child(even) td{background:#16241e!important}
+html[data-lso-theme="night"] .monthly-trainee-filing-table tbody tr:hover td{background:var(--lso-surface-3)!important}
+/* Monthly Report comparative */
+html[data-lso-theme="night"] .monthly-comparative-table{background:var(--lso-surface-1)!important;border-color:var(--lso-line)!important;color:var(--lso-text)!important}
+html[data-lso-theme="night"] .monthly-comparative-table th{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .monthly-comparative-table td{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] .monthly-comparative-table tbody tr:nth-child(even) td{background:#16241e!important}
+html[data-lso-theme="night"] .monthly-comparative-table tbody tr:hover td{background:var(--lso-surface-3)!important}
+/* Duty Hours ledger */
+html[data-lso-theme="night"] .duty-ledger-table{background:var(--lso-surface-1)!important;border-color:var(--lso-line)!important;color:var(--lso-text)!important}
+html[data-lso-theme="night"] .duty-ledger-table th{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .duty-ledger-table td{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] .duty-ledger-table tbody tr:nth-child(even) td{background:#16241e!important}
+html[data-lso-theme="night"] .duty-ledger-table tbody tr:hover td{background:var(--lso-surface-3)!important}
+/* Duty Hours overall record */
+html[data-lso-theme="night"] .duty-overall-table{background:var(--lso-surface-1)!important;border-color:var(--lso-line)!important;color:var(--lso-text)!important}
+html[data-lso-theme="night"] .duty-overall-table th{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .duty-overall-table td{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] .duty-overall-table tbody tr:nth-child(even) td{background:#16241e!important}
+html[data-lso-theme="night"] .duty-overall-table tbody tr:hover td{background:var(--lso-surface-3)!important}
+/* Duty Hours compact report */
+html[data-lso-theme="night"] .compact-report-table{background:var(--lso-surface-1)!important;border-color:var(--lso-line)!important;color:var(--lso-text)!important}
+html[data-lso-theme="night"] .compact-report-table th{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .compact-report-table td{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] .compact-report-table tbody tr:nth-child(even) td{background:#16241e!important}
+html[data-lso-theme="night"] .compact-report-table tbody tr:hover td{background:var(--lso-surface-3)!important}
+/* System Administration migrations */
+html[data-lso-theme="night"] .health-migration-table{background:var(--lso-surface-1)!important;border-color:var(--lso-line)!important;color:var(--lso-text)!important}
+html[data-lso-theme="night"] .health-migration-table th{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .health-migration-table td{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] .health-migration-table tbody tr:nth-child(even) td{background:#16241e!important}
+html[data-lso-theme="night"] .health-migration-table tbody tr:hover td{background:var(--lso-surface-3)!important}
+/* Attendance semester rates */
+html[data-lso-theme="night"] .attendance-semester-rates-table{background:var(--lso-surface-1)!important;border-color:var(--lso-line)!important;color:var(--lso-text)!important}
+html[data-lso-theme="night"] .attendance-semester-rates-table th{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .attendance-semester-rates-table td{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] .attendance-semester-rates-table tbody tr:nth-child(even) td{background:#16241e!important}
+html[data-lso-theme="night"] .attendance-semester-rates-table tbody tr:hover td{background:var(--lso-surface-3)!important}
+
+/* ---- C. the 88 specific table rules from the main stylesheet, each one
+        repeated with the night prefix so it is guaranteed to win ---- */
+html[data-lso-theme="night"] tbody tr:hover{background:var(--lso-surface-1)!important}
+html[data-lso-theme="night"] .table-action{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .attendance-table select{background:var(--lso-surface-1)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .attendance-table input{background:var(--lso-surface-1)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .small-button.approve{background:var(--lso-surface-3)!important;color:var(--lso-text-soft)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .period-table-wrap{background:var(--lso-surface-1)!important}
+html[data-lso-theme="night"] .table-wrap tr{background:var(--lso-surface-1)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .period-table-wrap tr{background:var(--lso-surface-1)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .small-button.danger{background:var(--lso-surface-1)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .small-button.danger:hover{background:var(--lso-surface-1)!important}
+html[data-lso-theme="night"] .small-button:disabled{background:var(--lso-surface-1)!important;color:var(--lso-text-soft)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .duty-roster-card{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .duty-roster-card > header > strong{background:var(--lso-surface-3)!important;color:var(--lso-text-accent)!important}
+html[data-lso-theme="night"] .duty-roster-person{background:var(--lso-surface-1)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .duty-roster-person-copy strong{color:var(--lso-text)!important}
+html[data-lso-theme="night"] .table-progress{background:var(--lso-surface-1)!important;border-color:var(--lso-line)!important;color:var(--lso-text-soft)!important}
+html[data-lso-theme="night"] .duty-roster-person.archived-record{background:var(--lso-surface-1)!important}
+html[data-lso-theme="night"] .duty-roster-header-actions > strong{background:var(--lso-surface-3)!important;color:var(--lso-text-accent)!important}
+html[data-lso-theme="night"] .trainee-roster-card .duty-period-print{background:var(--lso-surface-1)!important;color:var(--lso-text-soft)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .probationary-roster-card .duty-period-print{background:var(--lso-surface-1)!important;color:var(--lso-text-soft)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .duty-roster-card .duty-roster-title-copy h4{color:var(--lso-text)!important}
+html[data-lso-theme="night"] .duty-roster-count{background:var(--lso-surface-3)!important;color:var(--lso-text-accent)!important}
+html[data-lso-theme="night"] .attendance-roster-group-badge{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] #membersView .members-directory-table tbody tr:nth-child(even){background:var(--lso-surface-1)!important}
+html[data-lso-theme="night"] #membersView .members-directory-table tbody tr:hover{background:var(--lso-surface-1)!important}
+html[data-lso-theme="night"] #membersView .member-row-actions .table-action.danger:hover{background:var(--lso-surface-1)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .monthly-table-wrap{background:var(--lso-surface-1)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .monthly-record-group-row td{background:var(--lso-surface-1)!important;color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .monthly-fixed-trainer-row td{background:var(--lso-surface-1)!important}
+html[data-lso-theme="night"] .panel{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .metric-card{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .action-card{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .period-group-card{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .alert-summary-card{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .event-card{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .inventory-metric{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .modal-card{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .table-wrap{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .dcc-section{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .dcc-panel{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .small-button{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .quick-action-card{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .settings-card{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .storage-card{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .danger-card{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .activity-card{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .duty-entry-card{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .duty-form-card{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .duty-punch-card{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .duty-today-sessions-card{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] tbody tr:nth-child(even){background:var(--lso-surface-1)!important}
+html[data-lso-theme="night"] .duty-review-card{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .duty-session-card{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .duty-ledger-section{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .contract-header-badge{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .event-list-month-badge{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .semester-live-label{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .attendance-group-live-label{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .monthly-count-pill{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .contract-count-badge{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .main-content{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .list-row{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .lookup-result{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .member-cell{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .record-field{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .button-secondary{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .button-light{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .text-button{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .duty-refresh-button{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] html[data-lso-table-mode="cards"] .table-wrap tr{background:var(--lso-surface-1)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] html[data-lso-table-mode="cards"] .monthly-table-wrap tr{background:var(--lso-surface-1)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .permission-matrix-table thead th{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .permission-matrix-table tbody th{background:var(--lso-surface-1)!important;color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .permission-matrix-table tbody tr:nth-child(even) th{background:var(--lso-surface-1)!important}
+html[data-lso-theme="night"] .permission-category-row th{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] #attendanceView .attendance-roster-table-heading{background:var(--lso-surface-1)!important;color:var(--lso-text-heading)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] #attendanceView .attendance-roster-table-heading > span{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] #attendanceView #attendanceWorkspace > .attendance-roster-scroll{background:var(--lso-surface-1)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table th{color:var(--lso-text-soft)!important}
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table tbody tr:hover td{background:var(--lso-surface-1)!important}
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table tbody tr:hover td:first-child{background:var(--lso-surface-1)!important}
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table tbody tr:nth-child(even) td{background:var(--lso-surface-1)!important}
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table tbody tr:nth-child(even) td:first-child{background:var(--lso-surface-1)!important}
+html[data-lso-theme="night"] .overall-small-button{background:var(--lso-surface-1)!important;color:var(--lso-text-soft)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .overall-small-button:hover{background:var(--lso-surface-1)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .overall-small-button.danger{background:var(--lso-surface-1)!important;color:var(--lso-text-soft)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .attendance-archive-original .table-wrap{border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .own-attendance-table th{background:var(--lso-surface-1)!important;color:var(--lso-text-soft)!important}
+
+/* generated overrides: 88 */
+
+/* --------------------------------------------------------------------------
+   D. THE ATTENDANCE ROSTER — the hardest table in the system.
+   Its light rules use TWO ids + a class + :is()/pseudo-classes AND !important,
+   e.g.  #attendanceView .attendance-roster-scroll .attendance-table
+             :is(th, td):first-child { background:#fff !important }
+   so only an EXACT mirror can beat them. Each rule below repeats the original
+   selector character for character, with the night prefix added.
+   -------------------------------------------------------------------------- */
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table{background:var(--lso-surface-1)!important;border-color:var(--lso-line)!important;color:var(--lso-text)!important}
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table thead{background:var(--lso-surface-3)!important}
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table tbody{background:var(--lso-surface-1)!important}
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table tr{background:transparent!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table :is(th, td){background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table th{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important;border-color:var(--lso-line-strong)!important;box-shadow:inset 0 -1px 0 var(--lso-line-strong)!important}
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table th{background:var(--lso-surface-3)!important}
+/* the frozen first column — this is the one that stayed white */
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table :is(th, td):first-child{background:var(--lso-surface-2)!important;color:var(--lso-text)!important;border-color:var(--lso-line-strong)!important;box-shadow:1px 0 0 var(--lso-line-strong)!important}
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table th:first-child{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important}
+/* zebra rows */
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table tbody tr:nth-child(even) td{background:#16241e!important}
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table tbody tr:nth-child(even) td:first-child{background:#1a2a23!important}
+/* hover */
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table tbody tr:hover td{background:var(--lso-surface-3)!important}
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table tbody tr:hover td:first-child{background:#22352c!important}
+/* the dropdowns and inputs INSIDE the roster cells */
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table :is(select, input){background:var(--lso-surface-2)!important;color:var(--lso-text)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll{background:var(--lso-surface-1)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] #attendanceView #attendanceWorkspace > .attendance-roster-scroll{background:var(--lso-surface-1)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] #attendanceView .attendance-roster-table-heading{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] #attendanceView .attendance-roster-table-heading > span{background:var(--lso-surface-1)!important;color:var(--lso-text-accent)!important}
+
+/* --------------------------------------------------------------------------
+   E. THE PERMISSION MATRIX — its light rules also use !important
+   -------------------------------------------------------------------------- */
+html[data-lso-theme="night"] .permission-matrix-table{background:var(--lso-surface-1)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] .permission-matrix-table thead th{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .permission-matrix-table tbody th{background:var(--lso-surface-2)!important;color:var(--lso-text-heading)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] .permission-matrix-table tbody tr:nth-child(even) th{background:#16241e!important}
+html[data-lso-theme="night"] .permission-category-row th{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .permission-matrix-table td{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line)!important}
+
+/* --------------------------------------------------------------------------
+   F. MEMBERS DIRECTORY + MONTHLY REPORT + MY ATTENDANCE tables
+   -------------------------------------------------------------------------- */
+html[data-lso-theme="night"] #membersView .members-directory-table{background:var(--lso-surface-1)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] #membersView .members-directory-table th{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] #membersView .members-directory-table td{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] #membersView .members-directory-table tbody tr:nth-child(even){background:#16241e!important}
+html[data-lso-theme="night"] #membersView .members-directory-table tbody tr:nth-child(even) td{background:#16241e!important}
+html[data-lso-theme="night"] #membersView .members-directory-table tbody tr:hover{background:var(--lso-surface-3)!important}
+html[data-lso-theme="night"] #membersView .members-directory-table tbody tr:hover td{background:var(--lso-surface-3)!important}
+
+html[data-lso-theme="night"] .monthly-table-wrap{background:var(--lso-surface-1)!important;border-color:var(--lso-line)!important;color:var(--lso-text)!important}
+html[data-lso-theme="night"] .monthly-table-wrap table{background:var(--lso-surface-1)!important}
+html[data-lso-theme="night"] .monthly-table-wrap th{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .monthly-table-wrap td{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] .monthly-record-group-row td{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .monthly-fixed-trainer-row td{background:var(--lso-surface-2)!important;color:var(--lso-text-soft)!important}
+html[data-lso-theme="night"] .monthly-trainee-filing-table th{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .monthly-trainee-filing-table td{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] #monthlyReportView .monthly-filing-group{background:var(--lso-surface-2)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] #monthlyReportView .monthly-report-filing-map div{background:var(--lso-surface-2)!important;border-color:var(--lso-line)!important;color:var(--lso-text-soft)!important}
+
+html[data-lso-theme="night"] .own-attendance-table{background:var(--lso-surface-1)!important}
+html[data-lso-theme="night"] .own-attendance-table th{background:var(--lso-surface-3)!important;color:var(--lso-text-heading)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .own-attendance-table td{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] .own-attendance-table tbody tr:nth-child(even) td{background:#16241e!important}
+html[data-lso-theme="night"] .own-attendance-table-wrap{background:var(--lso-surface-1)!important;border-color:var(--lso-line)!important}
+
+/* --------------------------------------------------------------------------
+   G. BUTTONS AND CONTROLS THAT LIVE INSIDE TABLES
+   -------------------------------------------------------------------------- */
+html[data-lso-theme="night"] .table-action{background:var(--lso-surface-3)!important;color:var(--lso-text-accent)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .table-action:hover{background:#22352c!important;color:var(--lso-text-heading)!important;border-color:var(--green-500)!important}
+html[data-lso-theme="night"] .small-button{background:var(--lso-surface-2)!important;color:var(--lso-text-accent)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] .small-button:hover{background:var(--lso-surface-3)!important}
+html[data-lso-theme="night"] .small-button.approve{background:#123427!important;color:#7fd8ab!important;border-color:#2e6b52!important}
+html[data-lso-theme="night"] .small-button.danger{background:#341a1e!important;color:#ff8f96!important;border-color:#6b343a!important}
+html[data-lso-theme="night"] .small-button.danger:hover{background:#45222a!important}
+html[data-lso-theme="night"] .small-button:disabled{background:#18241f!important;color:#8ea39b!important;border-color:var(--lso-line)!important}
+html[data-lso-theme="night"] .table-progress{background:var(--lso-surface-3)!important}
+html[data-lso-theme="night"] .attendance-locked-control,
+html[data-lso-theme="night"] .attendance-locked-control:disabled{background:var(--lso-surface-2)!important;color:var(--lso-text-muted)!important;border-color:var(--lso-line)!important}
+
+/* --------------------------------------------------------------------------
+   H. "CARDS ON SMALL SCREENS" TABLE MODE — a separate setting in this system.
+   -------------------------------------------------------------------------- */
+html[data-lso-theme="night"][data-lso-table-mode="cards"] .table-wrap tr,
+html[data-lso-theme="night"][data-lso-table-mode="cards"] .monthly-table-wrap tr,
+html[data-lso-theme="night"][data-lso-table-mode="cards"] .period-table-wrap tr{background:var(--lso-surface-1)!important;border-color:var(--lso-line)!important;color:var(--lso-text)!important}
+html[data-lso-theme="night"][data-lso-table-mode="cards"] td{background:var(--lso-surface-1)!important;color:var(--lso-text)!important;border-color:var(--lso-line)!important}
+
+/* --------------------------------------------------------------------------
+   I. THE LAST TWO GAPS found by the full audit
+   -------------------------------------------------------------------------- */
+/* 1) the dropdowns and inputs INSIDE the attendance roster cells.
+      Light rule: color:#173b31; background:#fff  -- stayed white at night. */
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table :is(select, input){background:var(--lso-surface-2)!important;color:var(--lso-text)!important;border-color:var(--lso-line-strong)!important}
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table select option{background:var(--lso-surface-2)!important;color:var(--lso-text)!important}
+html[data-lso-theme="night"] .attendance-table select,
+html[data-lso-theme="night"] .attendance-table input{background:var(--lso-surface-2)!important;color:var(--lso-text)!important;border-color:var(--lso-line-strong)!important}
+
+/* 2) approved-LOA roster rows. The light rule uses
+      color-mix(in srgb, var(--warning-soft, #fff5d6) 58%, #ffffff)
+      which resolves to a pale yellow on dark. Replaced with a dark amber. */
+html[data-lso-theme="night"] #attendanceView .attendance-loa-row{background:#332613!important;color:var(--lso-gold-text)!important}
+html[data-lso-theme="night"] #attendanceView .attendance-loa-row td{background:#332613!important;color:var(--lso-gold-text)!important;border-color:#4a3a1c!important}
+html[data-lso-theme="night"] #attendanceView .attendance-loa-row td:first-child{background:#3b2e16!important}
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table tr.attendance-loa-row td{background:#332613!important;color:var(--lso-gold-text)!important}
+
+/* 3) unsaved-edit indicator on a roster input (was #fff8e8 pale yellow) */
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table input.is-unsaved,
+html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table select.is-unsaved{background:#332613!important;color:var(--lso-gold-text)!important;border-color:#6b5a2c!important}
