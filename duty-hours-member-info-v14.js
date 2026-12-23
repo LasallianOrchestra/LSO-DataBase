@@ -63,6 +63,60 @@
     return currentAccount()?.role === 'Trainee/Probationary';
   }
 
+  // V99 — WHO MAY CHANGE THE SEMESTER BY HAND.
+  //
+  // Semester Management sets one global semester for the whole organisation.
+  // Trainee/Probationary accounts (and any other account the Administrator has
+  // not authorised) must simply FOLLOW that global semester — they cannot
+  // override it. Changing it by hand now requires the 'overrideSemesterView'
+  // permission, which only the Administrator holds by default and can grant to
+  // another role in the Role Permission Center.
+  function canOverrideSemester() {
+    const account = currentAccount();
+    if (!account) return false;
+    if (account.role === 'Administrator') return true;
+    if (window.LSORoleAccess?.can) return window.LSORoleAccess.can('overrideSemesterView', account);
+    return false;
+  }
+
+  function showSemesterOverrideDenied() {
+    const message = 'The semester is set for the whole organisation by the Administrator.\n\n' +
+      'Your account follows that semester automatically, so it cannot be changed here.\n\n' +
+      'If you need to view a different semester, ask the Administrator to give your account the "Change the 1st/2nd Semester manually" permission in the Role Permission Center.';
+    if (window.LSOApp?.showToast) window.LSOApp.showToast(message, true);
+    else window.alert(message);
+  }
+
+  // Keep the on-screen 1st/2nd Semester buttons honest for accounts that may not
+  // change them: disabled, dimmed, and labelled with the reason.
+  function syncSemesterTogglePermission() {
+    const allowed = canOverrideSemester();
+    const toggle = el('dutySemesterToggle');
+    if (toggle) {
+      toggle.classList.toggle('lso-semester-locked', !allowed);
+      toggle.setAttribute('aria-disabled', allowed ? 'false' : 'true');
+      toggle.querySelectorAll('[data-duty-semester]').forEach((button) => {
+        button.disabled = !allowed;
+        if (!allowed) button.title = 'Set by the Administrator in Semester Management';
+        else button.removeAttribute('title');
+      });
+    }
+    const label = el('dutySemesterLabel');
+    if (label && !allowed) label.title = 'Set by the Administrator in Semester Management';
+    let note = el('dutySemesterLockedNote');
+    if (!allowed && toggle && toggle.parentNode) {
+      if (!note) {
+        note = document.createElement('div');
+        note.id = 'dutySemesterLockedNote';
+        note.className = 'lso-semester-locked-note';
+        toggle.parentNode.insertBefore(note, toggle.nextSibling);
+      }
+      note.textContent = 'The semester is set by the Administrator for all accounts.';
+    } else if (note) {
+      note.remove();
+    }
+  }
+
   function isStaffAccount() {
     return currentAccount()?.role === 'Staff Account';
   }
@@ -150,24 +204,62 @@
         : 'Approved';
       const timeIn = entryType === 'Duty' ? String(entry?.timeIn || '') : '';
       const timeOut = entryType === 'Duty' ? String(entry?.timeOut || '') : '';
+      // V99 — FIX FOR "IT NEVER APPROVED BUT MY SCREEN SAYS TIME IN APPROVED".
+      //
+      // ROOT CAUSE: when an entry had no timeInApprovalStatus value at all — which
+      // is exactly what the old server-side Time In produced — this fallback fell
+      // all the way through to 'Approved'. So a punch that NOBODY had ever
+      // reviewed was displayed as approved, and because it was not 'Pending' it
+      // never appeared in the Administrator's Separate Punch Approval Queue.
+      // That is why requests looked stuck and were never approved.
+      //
+      // A missing status now means:
+      //   * 'Pending'  when the punch was submitted but never reviewed, and
+      //   * the historical 'Approved' ONLY for genuinely old records that were
+      //     not created by the punch system and were already treated as approved.
+      // No stored record is modified — this only corrects what is DISPLAYED and
+      // what is offered for review.
+      const wasSubmittedByPunch = Boolean(
+        String(entry?.clockInAt || '') ||
+        String(entry?.timeSource || '') ||
+        String(entry?.submittedByAccountId || '') ||
+        String(entry?.submittedByUsername || '')
+      );
+      const wasActuallyReviewed = Boolean(
+        String(entry?.timeInReviewedAt || '') ||
+        String(entry?.timeInReviewedBy || '')
+      );
       let timeInApprovalStatus = PUNCH_STATUSES.includes(entry?.timeInApprovalStatus)
         ? entry.timeInApprovalStatus
         : entryType !== 'Duty' || !timeIn
           ? 'Not Submitted'
-          : legacyOverall === 'Pending' && !timeOut
-            ? 'Pending'
-            : legacyOverall === 'Rejected' && !timeOut
-              ? 'Rejected'
-              : 'Approved';
+          : legacyOverall === 'Rejected' && !timeOut
+            ? 'Rejected'
+            : legacyOverall === 'Pending' && !timeOut
+              ? 'Pending'
+              // Never reviewed but submitted through the punch system -> it is
+              // waiting for approval, it is NOT approved.
+              : wasSubmittedByPunch && !wasActuallyReviewed
+                ? 'Pending'
+                : 'Approved';
+      const wasTimeOutReviewed = Boolean(
+        String(entry?.timeOutReviewedAt || '') ||
+        String(entry?.timeOutReviewedBy || '')
+      );
       let timeOutApprovalStatus = PUNCH_STATUSES.includes(entry?.timeOutApprovalStatus)
         ? entry.timeOutApprovalStatus
         : entryType !== 'Duty' || !timeOut
           ? 'Not Submitted'
-          : legacyOverall === 'Approved'
-            ? 'Approved'
-            : legacyOverall === 'Rejected'
-              ? 'Rejected'
-              : 'Pending';
+          : legacyOverall === 'Rejected'
+            ? 'Rejected'
+            // V99: same correction as Time In. A Time Out that was submitted
+            // through the punch system and never reviewed is PENDING, not
+            // approved.
+            : wasSubmittedByPunch && !wasTimeOutReviewed
+              ? 'Pending'
+              : legacyOverall === 'Approved'
+                ? 'Approved'
+                : 'Pending';
 
       let approvalStatus = legacyOverall;
       if (entryType === 'Duty') {
@@ -1393,11 +1485,24 @@ This will record the secure server time for the session that started on ${dateLa
     renderAll();
   }
 
-  function setSemester(semester) {
-    activeSemester = normalizeSemester(semester);
+  function setSemester(semester, options = {}) {
+    const requested = normalizeSemester(semester);
+    // V99: an UNAUTHORISED account may not move the semester away from the
+    // global one. `options.fromGlobal` marks the automatic follow coming from
+    // Semester Management, which is always allowed — that is the account
+    // doing exactly what it is supposed to do.
+    if (!options.fromGlobal && requested !== activeSemester && !canOverrideSemester()) {
+      syncSemesterTogglePermission();
+      showSemesterOverrideDenied();
+      // Put the buttons back on the semester that is actually in force.
+      document.querySelectorAll('[data-duty-semester]').forEach((button) => button.classList.toggle('active', button.dataset.dutySemester === activeSemester));
+      return;
+    }
+    activeSemester = requested;
     if (el('dutySemesterLabel')) el('dutySemesterLabel').textContent = activeSemester;
     if (el('dutyPrintSemesterLabel')) el('dutyPrintSemesterLabel').textContent = activeSemester;
     document.querySelectorAll('[data-duty-semester]').forEach((button) => button.classList.toggle('active', button.dataset.dutySemester === activeSemester));
+    syncSemesterTogglePermission();
     renderAll();
   }
 
@@ -1693,6 +1798,9 @@ This will record the secure server time for the session that started on ${dateLa
   }
 
   function renderAll() {
+    // V99: keep the semester switch locked/unlocked in step with the account's
+    // permission on every redraw.
+    try { syncSemesterTogglePermission(); } catch (e) { /* cosmetic */ }
     if (isStaffAccount()) {
       recordMode = 'Active';
       const staffData = loadData();
@@ -1918,7 +2026,16 @@ This will record the secure server time for the session that started on ${dateLa
   function wireEvents() {
     el('dutySemesterToggle')?.addEventListener('click', (event) => {
       const button = event.target.closest('[data-duty-semester]');
-      if (button) setSemester(button.dataset.dutySemester);
+      if (!button) return;
+      // V99: blocked for accounts without the Administrator's permission.
+      if (!canOverrideSemester()) {
+        event.preventDefault();
+        event.stopPropagation();
+        showSemesterOverrideDenied();
+        syncSemesterTogglePermission();
+        return;
+      }
+      setSemester(button.dataset.dutySemester);
     });
     el('dutyOverallPeriodToggle')?.addEventListener('click', (event) => {
       const button = event.target.closest('[data-duty-period]');
@@ -2003,6 +2120,7 @@ This will record the secure server time for the session that started on ${dateLa
     if (el('dutyReportMonth') && !el('dutyReportMonth').value) el('dutyReportMonth').value = today().slice(0, 7);
     wireEvents();
     updateRenderedDurationPreview();
+    syncSemesterTogglePermission();
     renderAll();
   }
 
@@ -2028,6 +2146,8 @@ This will record the secure server time for the session that started on ${dateLa
     printPeriodMembers,
     printMonthlyPeriodReport,
     setSemester,
+    canOverrideSemester,
+    syncSemesterTogglePermission,
     openRecord: (memberId, period, semester = activeSemester, entryId = '') => {
       setSemester(semester);
       recordMode = 'All';

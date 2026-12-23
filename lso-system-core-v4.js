@@ -43,6 +43,12 @@ window.renderAll = renderAll;
       finalizeAttendance: [ROLES.ADMIN],
       unlockAttendance: [ROLES.ADMIN],
       reviewDutyPunches: [ROLES.ADMIN, ROLES.MEMBERSHIP, ROLES.SECRETARY, ROLES.STAFF],
+      // V99: manually switching the 1st/2nd Semester inside Attendance or Duty
+      // Hours is a PRIVILEGE, not a right. By default only the Administrator has
+      // it. Everyone else — Trainee/Probationary above all — simply follows the
+      // global semester set in Semester Management. The Administrator can grant
+      // this to another role in the Role Permission Center.
+      overrideSemesterView: [ROLES.ADMIN],
       manageDutyHours: [ROLES.ADMIN, ROLES.MEMBERSHIP],
       manageDutyRequirements: [ROLES.ADMIN, ROLES.MEMBERSHIP],
       certifyDutyHours: [ROLES.ADMIN, ROLES.MEMBERSHIP],

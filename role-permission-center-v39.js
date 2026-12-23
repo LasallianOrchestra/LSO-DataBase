@@ -37,6 +37,7 @@
     ['writeActivityLog','Write operational audit activity','Record authorized changes in the system activity/audit history.'],
     ['manageAccessibility','Use accessibility controls','Use text sizing, contrast, motion, density, and table accessibility settings.'],
     ['selfDutyPunch','Submit personal Duty punches','Linked Trainee/Probationary self-service Time In and Time Out.'],
+    ['overrideSemesterView','Change the 1st/2nd Semester manually','Switch Attendance and Duty Hours away from the semester set in Semester Management. Without this, the account always follows the global semester.'],
     ['manageAccounts','Manage accounts','Protected security-owner permission for approvals, roles, activation, and account maintenance.'],
     ['manageSettings','Manage system settings','Protected security-owner permission for organization-wide settings and Maintenance Mode backing data.'],
     ['manageInventory','Manage inventory','Protected legacy inventory maintenance permission.'],
@@ -322,7 +323,7 @@
     const actionDependencies = {
       manageMembers: 'membersView', generateContract: 'contractView', editMonthlyReport: 'monthlyReportView', finalizeMonthlyReport: 'monthlyReportView', reopenMonthlyReport: 'monthlyReportView',
       manageEvents: 'attendanceView', deleteEvents: 'attendanceView', saveDraftAttendance: 'attendanceView', finalizeAttendance: 'attendanceView', unlockAttendance: 'attendanceView',
-      reviewDutyPunches: 'dutyHoursView', manageDutyHours: 'dutyHoursView', manageDutyRequirements: 'dutyHoursView', certifyDutyHours: 'dutyHoursView', selfDutyPunch: 'dutyHoursView'
+      reviewDutyPunches: 'dutyHoursView', manageDutyHours: 'dutyHoursView', manageDutyRequirements: 'dutyHoursView', certifyDutyHours: 'dutyHoursView', selfDutyPunch: 'dutyHoursView', overrideSemesterView: 'dutyHoursView'
     };
     const missingDependency = actions.find((action) => actionDependencies[action] && !views.includes(actionDependencies[action]));
     if (missingDependency) return status(`${ACTION_DEFS.find(([key]) => key === missingDependency)?.[1] || missingDependency} requires the ${viewLabel(actionDependencies[missingDependency])} module.`, 'error');
