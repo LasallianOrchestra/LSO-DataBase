@@ -401,3 +401,74 @@ YOUR DATA IS SAFE
 Every change is inside one database transaction and a backup is written BEFORE
 anything is switched. Records belonging to a semester are only ever added to,
 never overwritten, and members are never deleted.
+
+===============================================================================
+V96 — THE ACTUAL CAUSE OF "I CANNOT GO BACK TO THE 1ST SEMESTER"
+===============================================================================
+
+THE ERROR YOU SAW
+---------------------------------------------------------------------------
+    Could not check the switch: Cannot set properties of null (setting 'scrollTop')
+
+That message was the whole answer, and it was a ONE-LINE BUG IN THE PANEL, not
+a problem with your data or your database.
+
+WHAT WAS WRONG
+---------------------------------------------------------------------------
+At the end of drawing the "Here is exactly what will happen" box, the code ran:
+
+    modal.querySelector('.lso-sem-modal').scrollTop = box.offsetTop - 20;
+
+But `modal` IS the .lso-sem-modal element. Asking it to find a .lso-sem-modal
+INSIDE itself always returned null. Setting .scrollTop on null threw
+"Cannot set properties of null (setting 'scrollTop')".
+
+The damage came from what happened next:
+  1. You pressed "Go back to this semester".
+  2. The database call SUCCEEDED and returned your 1st Semester data.
+  3. The panel drew the preview AND the "Yes, go back to ... 1st Semester"
+     button into the page.
+  4. The very last line (the scroll) threw.
+  5. The error handler ran, which CLEARED the preview box — destroying the
+     confirm button it had just created — and displayed
+     "Could not check the switch: Cannot set properties of null ...".
+
+So the confirm button existed for a fraction of a second and was then deleted.
+The database had said YES every single time. You were never stuck — the button
+was being destroyed by a cosmetic scroll line.
+
+This bug was introduced in V93 (pull request #41) and was present in V94 and
+V95, which is exactly why the problem survived the previous two fixes.
+
+WHAT WAS FIXED
+---------------------------------------------------------------------------
+1. The scroll line now points at the correct element and cannot throw. Scrolling
+   is cosmetic, so it can never again break the panel.
+2. Every element lookup in the panel is now null-safe: if something is missing,
+   the panel says so calmly instead of throwing.
+3. THE IMPORTANT ONE: "the database refused" and "the panel could not draw" are
+   now handled separately. A display problem can no longer be reported as
+   "Could not check the switch". If the database says yes but the panel cannot
+   draw the button, the message now says exactly that and confirms your data is
+   unchanged.
+
+VERIFIED
+---------------------------------------------------------------------------
+The old deployed code was run against a simulated copy of the page's real
+layout and reproduced "Cannot set properties of null (setting 'scrollTop')"
+word for word. The fixed code, run through the same test, draws the preview,
+draws "Yes, go back to 2026-2027|1st Semester", attaches the confirm and cancel
+buttons, and scrolls correctly with no error.
+
+WHAT YOU NEED TO DO
+---------------------------------------------------------------------------
+The fix is in the panel's JavaScript only. Your database was already correct.
+
+1. Merge this pull request.
+2. Hard-refresh the app with Ctrl+F5 so the browser loads the fixed file.
+   (This step is essential — without it your browser keeps the broken copy.)
+3. Open Semester Management -> All semesters -> "Go back to this semester"
+   next to the 1st Semester -> press "Yes, go back to ... 1st Semester".
+
+You do NOT need to re-run the SQL installer for this fix. Running it again is
+harmless and keeps the earlier V95 protections in place.

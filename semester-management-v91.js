@@ -225,6 +225,7 @@
   function renderModal() {
     if (!modalEl) return;
     const modal = modalEl.querySelector('.lso-sem-modal');
+    if (!modal) return;
     const admin = isAdmin();
     const semList = (semesters || []).slice().sort((a, b) =>
       String(a.academic_year).localeCompare(String(b.academic_year)) || (a.semester - b.semester));
@@ -332,7 +333,8 @@
       modal.querySelectorAll('[data-semopt]').forEach((b) => b.addEventListener('click', () => {
         modal.querySelectorAll('[data-semopt]').forEach((x) => x.classList.remove('sel'));
         b.classList.add('sel');
-        modal.querySelector('#lsoSemPick').value = b.getAttribute('data-semopt');
+        const pickEl = modal.querySelector('#lsoSemPick');
+        if (pickEl) pickEl.value = b.getAttribute('data-semopt');
         const box = modal.querySelector('#lsoSemPreviewBox');
         if (box) box.innerHTML = '';
         lastPreview = null;
@@ -357,22 +359,40 @@
 
   /* ------------------- V94: go back to a previous semester --------------- */
   async function onGoBack(ay, sem) {
-    const modal = modalEl.querySelector('.lso-sem-modal');
+    // V96: null-safe — a missing element must never throw here, because the
+    // catch below would then report a bogus "Could not check the switch".
+    const modal = modalEl && modalEl.querySelector('.lso-sem-modal');
     if (!ay || ![1, 2].includes(Number(sem))) { showMsg('Please choose a valid semester.', 'err'); return; }
+    if (!modal) { showMsg('Please close and reopen Semester Management, then try again.', 'err'); return; }
 
     // Show what will happen first, then confirm — no hidden box, no dead button.
     const box = modal.querySelector('#lsoSemPreviewBox');
     if (box) box.innerHTML = '<div class="lso-sem-preview"><h3>Checking what will happen…</h3></div>';
+    let p;
     try {
-      const p = await rpc('lso_semester_switch_preview', {
+      p = await rpc('lso_semester_switch_preview', {
         p_token: token(), p_academic_year: ay, p_semester: Number(sem)
       });
-      lastPreview = { ay, sem: Number(sem), data: p };
+    } catch (e) {
+      // The DATABASE refused. Nothing was changed.
+      if (box) box.innerHTML = '';
+      showMsg(explainSwitchError(e), 'err');
+      return;
+    }
+    // V96: the database said yes. Drawing the preview is a separate step, so a
+    // display problem can no longer be reported as "could not check the switch".
+    lastPreview = { ay, sem: Number(sem), data: p };
+    try {
       renderPreview(p);
       showMsg('', 'ok');
     } catch (e) {
-      if (box) box.innerHTML = '';
-      showMsg(explainSwitchError(e), 'err');
+      showMsg(
+        'The database confirmed the switch to ' + (p && p.target ? p.target.key : 'that semester') +
+        ', but the panel could not draw the confirmation button.\n\n' +
+        'Your data is unchanged and nothing was lost.\n\n' +
+        'Display detail: ' + String((e && e.message) || e),
+        'err'
+      );
     }
   }
 
@@ -485,9 +505,12 @@
 
   /* -------- Step 2: show exactly what will happen (nothing changed) ----- */
   async function onPreview(ay, sem) {
-    const modal = modalEl.querySelector('.lso-sem-modal');
-    const targetAy = ay != null ? ay : (modal.querySelector('#lsoSemAY').value || '').trim();
-    const targetSem = sem != null ? sem : Number(modal.querySelector('#lsoSemPick').value);
+    const modal = modalEl && modalEl.querySelector('.lso-sem-modal');
+    if (!modal) return;
+    const ayEl = modal.querySelector('#lsoSemAY');
+    const pickEl = modal.querySelector('#lsoSemPick');
+    const targetAy = ay != null ? ay : ((ayEl && ayEl.value) || '').trim();
+    const targetSem = sem != null ? sem : Number((pickEl && pickEl.value) || 1);
     if (!targetAy) { showMsg('Please enter an academic year first, for example 2026-2027.', 'err'); return; }
     if (![1, 2].includes(targetSem)) { showMsg('Please choose 1st Semester or 2nd Semester.', 'err'); return; }
 
@@ -511,22 +534,38 @@
     }
 
     const box = modal.querySelector('#lsoSemPreviewBox');
-    box.innerHTML = '<div class="lso-sem-preview"><h3>Checking what will happen…</h3></div>';
+    if (box) box.innerHTML = '<div class="lso-sem-preview"><h3>Checking what will happen…</h3></div>';
+    let p;
     try {
-      const p = await rpc('lso_semester_switch_preview', {
+      p = await rpc('lso_semester_switch_preview', {
         p_token: token(), p_academic_year: targetAy, p_semester: targetSem
       });
-      lastPreview = { ay: targetAy, sem: targetSem, data: p };
+    } catch (e) {
+      if (box) box.innerHTML = '';
+      showMsg(explainSwitchError(e), 'err');
+      return;
+    }
+    lastPreview = { ay: targetAy, sem: targetSem, data: p };
+    try {
       renderPreview(p);
       showMsg('', 'ok');
     } catch (e) {
-      box.innerHTML = '';
-      showMsg(explainSwitchError(e), 'err');
+      showMsg(
+        'The database confirmed the switch to ' + (p && p.target ? p.target.key : 'that semester') +
+        ', but the panel could not draw the confirmation button.\n\n' +
+        'Your data is unchanged and nothing was lost.\n\n' +
+        'Display detail: ' + String((e && e.message) || e),
+        'err'
+      );
     }
   }
 
   function renderPreview(p) {
-    const modal = modalEl.querySelector('.lso-sem-modal');
+    // V96: null-safe. If the panel was closed or re-rendered while the database
+    // call was in flight, there is nothing to draw into — return quietly instead
+    // of throwing and showing a scary error.
+    const modal = modalEl && modalEl.querySelector('.lso-sem-modal');
+    if (!modal) return;
     const box = modal.querySelector('#lsoSemPreviewBox');
     if (!box) return;
     const stay = p.records_stay_in_current || {};
@@ -610,7 +649,21 @@
       showMsg('Cancelled. Nothing was changed.', 'warn');
     });
     box.querySelector('#lsoSemConfirm').addEventListener('click', () => onSwitch(p.target.academic_year, p.target.semester));
-    modal.querySelector('.lso-sem-modal').scrollTop = box.offsetTop - 20;
+    // V96 — THE BUG THAT MADE "GO BACK" IMPOSSIBLE.
+    //
+    // `modal` IS the .lso-sem-modal element (see the const at the top of this
+    // function). This line asked for a .lso-sem-modal INSIDE it, which does not
+    // exist, so it returned null and `null.scrollTop = ...` threw
+    // "Cannot set properties of null (setting 'scrollTop')".
+    //
+    // That exception escaped into onGoBack/onPreview's catch, which cleared the
+    // preview box — destroying the "Yes, go back to ..." button it had just
+    // rendered — and showed "Could not check the switch: ...". The database call
+    // had SUCCEEDED every single time; only this cosmetic scroll line was broken.
+    //
+    // Scrolling is now (a) pointed at the real element and (b) unable to throw,
+    // so a cosmetic nicety can never again destroy the preview.
+    try { modal.scrollTop = Math.max(0, box.offsetTop - 20); } catch (_) { /* cosmetic only */ }
   }
 
   /* --------------------- Step 3: perform the switch --------------------- */
@@ -698,8 +751,9 @@
 
   /* ------------- V95: explain and repair a blocked semester switch ------------- */
   async function onHealthCheck() {
-    const modal = modalEl.querySelector('.lso-sem-modal');
-    const box = modal.querySelector('#lsoSemHealthBox');
+    const modal = modalEl && modalEl.querySelector('.lso-sem-modal');
+    const box = modal && modal.querySelector('#lsoSemHealthBox');
+    if (!box) return;
     if (box) box.innerHTML = '<p class="lso-sem-muted">Checking the database…</p>';
     try {
       const h = await rpc('lso_semester_switch_health', { p_token: token() });
@@ -750,9 +804,12 @@
   }
 
   async function onCreate() {
-    const modal = modalEl.querySelector('.lso-sem-modal');
-    const ay = (modal.querySelector('#lsoSemAY').value || '').trim();
-    const sem = Number(modal.querySelector('#lsoSemPick').value);
+    const modal = modalEl && modalEl.querySelector('.lso-sem-modal');
+    if (!modal) return;
+    const ayEl = modal.querySelector('#lsoSemAY');
+    const pickEl = modal.querySelector('#lsoSemPick');
+    const ay = ((ayEl && ayEl.value) || '').trim();
+    const sem = Number((pickEl && pickEl.value) || 1);
     if (!ay) { showMsg('Please enter an academic year first, for example 2026-2027.', 'err'); return; }
     showMsg('Registering the semester…', 'ok');
     try {
