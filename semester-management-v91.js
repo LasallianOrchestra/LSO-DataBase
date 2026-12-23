@@ -1,23 +1,24 @@
 /* ============================================================================
- * LSO Semester Management (V92)
+ * LSO Semester Management (V93) — simple, guided, and clear
  * ----------------------------------------------------------------------------
- * Adds a "Semester Management" control to the Dashboard / topbar that lets the
- * Administrator switch the entire system between independent 1st / 2nd Semester
- * record sets, organized by academic year.
+ * WHAT A SEMESTER IS IN THIS SYSTEM
+ *   RECORDS belong to ONE semester. Attendance, duty hours, events, monthly
+ *   reports, and the activity log entered in the 1st Semester STAY in the 1st
+ *   Semester. When you move to the 2nd Semester, those records are NOT copied —
+ *   the 2nd Semester is filled out again with new information.
  *
- * V92 — data can no longer be lost during a semester transition:
- *   - Every unsaved change is written to the shared database BEFORE the switch,
- *     and the switch is refused while changes are still unsaved.
- *   - The database refuses a switch that would remove records, and the
- *     Administrator can confirm it only after being shown exactly what would be
- *     removed. The database also merges instead of replacing, so records are
- *     never deleted by a transition.
- *   - Every switch writes a recovery point, so the state before the transition
- *     can always be restored from the Recovery Center.
- *   - "Check & restore missing records" reports where duty hours, attendance,
- *     members, and reports exist (live data, semester archives, automatic
- *     semester backups, Recovery Center points) and restores anything missing
- *     into the active semester without deleting anything.
+ *   MEMBERS belong to EVERY semester. Regular members, trainees, and
+ *   probationary members appear in both the 1st and the 2nd Semester, with their
+ *   current classification. They are never removed by a semester switch.
+ *
+ * HOW THE BUTTON WORKS (3 steps, nothing hidden)
+ *   Step 1  Choose the academic year and the semester you want to open.
+ *   Step 2  The panel shows, in plain numbers, exactly what will happen:
+ *             - records that STAY in the current semester,
+ *             - records the new semester starts with (zero when it is new),
+ *             - members that CONTINUE into the new semester.
+ *   Step 3  Press "Switch semester" and confirm once. The previous semester is
+ *           stored safely and can be opened again at any time.
  *
  * This module only calls the semester RPCs; it does not change existing data
  * RPCs, so it is safe to add to the bundle.
@@ -56,11 +57,13 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
   function num(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
+  function plural(n, one, many) { return `${n} ${n === 1 ? one : many}`; }
 
-  let activeSemester = null;   // { academic_year, semester, label, counts }
-  let semesters = [];          // registry list
+  let activeSemester = null;
+  let semesters = [];
+  let lastPreview = null;
 
-  /* ----------------------------- DOM: badge ------------------------------ */
+  /* ----------------------------- Styles ---------------------------------- */
   function ensureStyles() {
     if (document.getElementById('lsoSemesterStyles')) return;
     const s = document.createElement('style');
@@ -73,25 +76,42 @@
       .lso-sem-badge .dot{width:8px;height:8px;border-radius:50%;background:#2f7d4f}
       .lso-sem-overlay{position:fixed;inset:0;background:rgba(15,28,22,.55);display:flex;
         align-items:center;justify-content:center;z-index:99999;padding:16px}
-      .lso-sem-modal{background:#fff;border-radius:16px;width:min(720px,100%);max-height:90vh;overflow:auto;
+      .lso-sem-modal{background:#fff;border-radius:16px;width:min(720px,100%);max-height:92vh;overflow:auto;
         box-shadow:0 24px 60px rgba(0,0,0,.3);font-family:inherit}
       .lso-sem-head{display:flex;align-items:center;justify-content:space-between;padding:18px 22px;
-        border-bottom:1px solid #e7ece9;position:sticky;top:0;background:#fff;border-radius:16px 16px 0 0}
-      .lso-sem-head h2{margin:0;font-size:18px;color:#143a26}
+        border-bottom:1px solid #e7ece9;position:sticky;top:0;background:#fff;border-radius:16px 16px 0 0;z-index:2}
+      .lso-sem-head h2{margin:0;font-size:19px;color:#143a26}
       .lso-sem-close{border:none;background:#f1f4f2;border-radius:8px;width:34px;height:34px;font-size:18px;cursor:pointer}
-      .lso-sem-body{padding:18px 22px 24px}
-      .lso-sem-card{border:1px solid #e7ece9;border-radius:12px;padding:14px 16px;margin-bottom:16px;background:#fbfdfc}
-      .lso-sem-card h3{margin:0 0 10px;font-size:14px;color:#1d5235;letter-spacing:.2px;text-transform:uppercase}
+      .lso-sem-body{padding:18px 22px 26px}
+      .lso-sem-card{border:1px solid #e7ece9;border-radius:12px;padding:16px 18px;margin-bottom:16px;background:#fbfdfc}
+      .lso-sem-card h3{margin:0 0 8px;font-size:15px;color:#1d5235}
+      .lso-sem-step{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;
+        background:#2f7d4f;color:#fff;font-size:13px;font-weight:700;margin-right:8px}
+      .lso-sem-lead{color:#3f5149;font-size:14px;line-height:1.55;margin:6px 0 0}
+      .lso-sem-rule{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:10px;margin-top:10px}
+      .lso-sem-rule.records{background:#fff4e5;border:1px solid #f2ddb5}
+      .lso-sem-rule.members{background:#ecf8f0;border:1px solid #cbe9d8}
+      .lso-sem-rule b{display:block;font-size:14px;color:#143a26;margin-bottom:2px}
+      .lso-sem-rule span{font-size:13px;color:#41524a;line-height:1.5}
       .lso-sem-active{font-size:22px;font-weight:700;color:#143a26}
       .lso-sem-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
-      .lso-sem-input{flex:1;min-width:160px;padding:10px 12px;border:1px solid #cfd8d3;border-radius:8px;font-size:14px}
-      .lso-sem-opt{border:1px solid #cfd8d3;background:#fff;border-radius:8px;padding:10px 16px;cursor:pointer;font-weight:600}
+      .lso-sem-input{flex:1;min-width:170px;padding:11px 13px;border:1px solid #cfd8d3;border-radius:8px;font-size:14px}
+      .lso-sem-opt{border:1px solid #cfd8d3;background:#fff;border-radius:8px;padding:11px 18px;cursor:pointer;font-weight:600;font-size:14px}
       .lso-sem-opt.sel{background:#2f7d4f;border-color:#2f7d4f;color:#fff}
-      .lso-sem-btn{border:none;border-radius:8px;padding:11px 18px;font-weight:700;cursor:pointer;font-size:14px}
+      .lso-sem-btn{border:none;border-radius:8px;padding:12px 20px;font-weight:700;cursor:pointer;font-size:14px}
       .lso-sem-btn.primary{background:#2f7d4f;color:#fff}
       .lso-sem-btn.ghost{background:#eef2f0;color:#143a26}
       .lso-sem-btn.warn{background:#b4452f;color:#fff}
-      .lso-sem-btn:disabled{opacity:.5;cursor:not-allowed}
+      .lso-sem-btn:disabled{opacity:.45;cursor:not-allowed}
+      .lso-sem-preview{border:2px solid #2f7d4f;border-radius:12px;padding:16px 18px;background:#f6fbf8;margin-bottom:16px}
+      .lso-sem-preview h3{margin:0 0 12px;font-size:16px;color:#143a26}
+      .lso-sem-line{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid #e3efe8;font-size:14px}
+      .lso-sem-line:first-of-type{border-top:none}
+      .lso-sem-line .ic{font-size:18px;line-height:1.2}
+      .lso-sem-line b{display:block;color:#143a26}
+      .lso-sem-line span{color:#41524a;font-size:13px;line-height:1.5}
+      .lso-sem-zero{color:#1d5235;font-weight:700}
+      .lso-sem-stay{color:#8a5a12;font-weight:700}
       .lso-sem-list{display:flex;flex-direction:column;gap:8px}
       .lso-sem-li{display:flex;align-items:center;justify-content:space-between;gap:10px;
         border:1px solid #e7ece9;border-radius:10px;padding:10px 14px;flex-wrap:wrap}
@@ -99,17 +119,12 @@
       .lso-sem-tag{font-size:11px;font-weight:700;color:#2f7d4f;background:#d8f0e2;border-radius:6px;padding:2px 8px}
       .lso-sem-chip{display:inline-block;font-size:12px;font-weight:600;color:#1d5235;background:#eef6f1;
         border-radius:6px;padding:3px 8px;margin:0 6px 6px 0}
-      .lso-sem-msg{padding:10px 12px;border-radius:8px;margin-bottom:12px;font-size:13px;display:none;white-space:pre-wrap}
+      .lso-sem-msg{padding:12px 14px;border-radius:8px;margin-bottom:14px;font-size:14px;display:none;white-space:pre-wrap;line-height:1.55}
       .lso-sem-msg.ok{display:block;background:#ecf8f0;color:#1d5235}
       .lso-sem-msg.err{display:block;background:#fdecea;color:#8a2c1c}
       .lso-sem-msg.warn{display:block;background:#fff4e5;color:#8a5a12}
-      .lso-sem-muted{color:#5d6b63;font-size:13px;margin:4px 0}
-      .lso-sem-select{flex:1;min-width:160px;padding:10px 12px;border:1px solid #cfd8d3;border-radius:8px;font-size:14px}
-      .lso-sem-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
-      .lso-sem-table th,.lso-sem-table td{border-bottom:1px solid #eef2f0;padding:6px 8px;text-align:left}
-      .lso-sem-table th{color:#5d6b63;font-weight:600}
-      .lso-sem-ok{color:#1d5235;font-weight:700}
-      .lso-sem-bad{color:#b4452f;font-weight:700}
+      .lso-sem-muted{color:#5d6b63;font-size:13px;margin:4px 0;line-height:1.5}
+      .lso-sem-select{flex:1;min-width:170px;padding:11px 13px;border:1px solid #cfd8d3;border-radius:8px;font-size:14px}
     `;
     document.head.appendChild(s);
   }
@@ -121,7 +136,7 @@
     badge.id = 'lsoSemesterBadge';
     badge.className = 'lso-sem-badge';
     badge.type = 'button';
-    badge.title = 'Semester Management';
+    badge.title = 'Semester Management — open another semester';
     badge.innerHTML = '<span class="dot"></span><span id="lsoSemesterBadgeText">Loading semester…</span>';
     badge.addEventListener('click', openModal);
     if (topActions && topActions.contains(document.getElementById('accessibilityButton'))) {
@@ -192,33 +207,20 @@
   async function openModal() {
     ensureModal();
     showModal();
+    lastPreview = null;
     await refresh();
     renderModal();
   }
 
   async function refresh() {
-    try {
-      activeSemester = await rpc('lso_get_active_semester', { p_token: token() });
-    } catch (e) {
-      activeSemester = null;
-    }
-    try {
-      semesters = await rpc('lso_list_semesters', { p_token: token() }) || [];
-    } catch (e) {
-      semesters = [];
-    }
+    try { activeSemester = await rpc('lso_get_active_semester', { p_token: token() }); }
+    catch (e) { activeSemester = null; }
+    try { semesters = await rpc('lso_list_semesters', { p_token: token() }) || []; }
+    catch (e) { semesters = []; }
     updateBadge();
   }
 
-  function countChips(counts) {
-    const c = counts || {};
-    const parts = [
-      ['Members', c.members], ['Events', c.events], ['Attendance', c.attendance],
-      ['Duty entries', c.duty_entries], ['Monthly reports', c.monthly_reports], ['Activity', c.activity_log]
-    ].map(([label, value]) => `<span class="lso-sem-chip">${label}: ${num(value)}</span>`).join('');
-    return parts;
-  }
-
+  /* --------------------- Step 1: pick a semester ------------------------ */
   function renderModal() {
     if (!modalEl) return;
     const modal = modalEl.querySelector('.lso-sem-modal');
@@ -233,18 +235,14 @@
       return `<div class="lso-sem-li ${isActive ? 'active' : ''}">
         <div>
           <strong>${esc(s.key || semesterKey(s.academic_year, s.semester))}</strong>
-          ${isActive ? '<span class="lso-sem-tag">ACTIVE</span>' : ''}
+          ${isActive ? '<span class="lso-sem-tag">YOU ARE HERE</span>' : ''}
           <div>${countChips(s.counts)}</div>
         </div>
         <div class="lso-sem-row">
-          ${admin && !isActive ? `<button class="lso-sem-btn ghost" data-act="set" data-ay="${esc(s.academic_year)}" data-sem="${s.semester}">Set Active</button>` : ''}
-          <button class="lso-sem-btn ghost" data-act="view" data-ay="${esc(s.academic_year)}" data-sem="${s.semester}">View</button>
+          ${admin && !isActive ? `<button class="lso-sem-btn primary" data-act="goto" data-ay="${esc(s.academic_year)}" data-sem="${s.semester}">Open this semester</button>` : ''}
         </div>
       </div>`;
     }).join('') || '<p class="lso-sem-muted">No semesters registered yet.</p>';
-
-    const carryOptions = semList.map((s) =>
-      `<option value="${esc(s.academic_year)}|${s.semester}">${esc(s.key || semesterKey(s.academic_year, s.semester))}</option>`).join('');
 
     modal.innerHTML = `
       <div class="lso-sem-head">
@@ -254,16 +252,32 @@
       <div class="lso-sem-body">
         <div id="lsoSemMsg" class="lso-sem-msg"></div>
 
+        <!-- Always-visible plain-language explanation -->
         <div class="lso-sem-card">
-          <h3>Current Active Semester</h3>
+          <h3>How semesters work here</h3>
+          <p class="lso-sem-lead">The system keeps the 1st and 2nd Semester separate, so old records are never mixed with new ones.</p>
+          <div class="lso-sem-rule records">
+            <div class="ic">📁</div>
+            <div><b>Records belong to ONE semester</b>
+            <span>Attendance, duty hours, events, and monthly reports you enter in the <b>1st Semester stay in the 1st Semester</b>. They are never copied into the 2nd Semester — the 2nd Semester is filled out again with new information.</span></div>
+          </div>
+          <div class="lso-sem-rule members">
+            <div class="ic">👥</div>
+            <div><b>Members belong to EVERY semester</b>
+            <span>Regular members, trainees, and probationary members appear in both the 1st and the 2nd Semester, keeping their current classification. They are never removed by a semester switch.</span></div>
+          </div>
+        </div>
+
+        <div class="lso-sem-card">
+          <h3>You are working in</h3>
           <div class="lso-sem-active">${activeSemester ? esc(activeSemester.key || semesterKey(activeSemester.academic_year, activeSemester.semester)) : 'Unavailable'}</div>
           <div>${countChips(activeSemester && activeSemester.counts)}</div>
-          <p class="lso-sem-muted">All modules display and save data for this semester.</p>
         </div>
 
         ${admin ? `
+        <!-- STEP 1 -->
         <div class="lso-sem-card">
-          <h3>Switch / Create Active Semester</h3>
+          <h3><span class="lso-sem-step">1</span>Which semester do you want to open?</h3>
           <div class="lso-sem-row">
             <input class="lso-sem-input" id="lsoSemAY" placeholder="Academic Year (e.g. 2026-2027)" value="${esc(curAy)}"/>
           </div>
@@ -273,70 +287,52 @@
             <input type="hidden" id="lsoSemPick" value="${curSem}"/>
           </div>
           <div class="lso-sem-row">
-            <button class="lso-sem-btn ghost" id="lsoSemCreate">Create / Register Semester</button>
-            <button class="lso-sem-btn primary" id="lsoSemSet">Set as Active Semester</button>
+            <button class="lso-sem-btn ghost" id="lsoSemCreate">Register this semester if it does not exist yet</button>
+            <button class="lso-sem-btn primary" id="lsoSemPreview">Show me what will happen</button>
           </div>
-          <p class="lso-sem-muted">Before switching, every unsaved change is written to the shared database and a recovery point is saved. The database merges records instead of replacing them, so a transition cannot erase your data.</p>
         </div>
 
-        <div class="lso-sem-card">
-          <h3>Data Protection &amp; Recovery</h3>
-          <p class="lso-sem-muted">Check where your records (duty hours, attendance, members, reports) exist right now — live data, semester archives, automatic semester backups, and Recovery Center points — and restore anything missing into the active semester. Nothing is deleted by this action.</p>
-          <div class="lso-sem-row">
-            <button class="lso-sem-btn primary" id="lsoSemHealth">Check Records</button>
-            <button class="lso-sem-btn ghost" id="lsoSemRestore">Restore Missing Records</button>
-          </div>
-          <div id="lsoSemHealthResult"></div>
-        </div>
+        <!-- STEP 2 + 3 (filled after preview) -->
+        <div id="lsoSemPreviewBox"></div>
 
+        <!-- Existing semesters -->
         <div class="lso-sem-card">
-          <h3>Carry Over Members</h3>
-          <p class="lso-sem-muted">Copy existing member profiles from one semester into another without moving their attendance, duty, or reports.</p>
-          <div class="lso-sem-row">
-            <select class="lso-sem-select" id="lsoSemFrom">${carryOptions}</select>
-            <span>→</span>
-            <select class="lso-sem-select" id="lsoSemTo">${carryOptions}</select>
-          </div>
-          <div class="lso-sem-row">
-            <select class="lso-sem-select" id="lsoSemClass">
-              <option value="">Keep each member's current classification</option>
-              <option value="regular member">Set as Regular Member</option>
-              <option value="trainee">Set as Trainee</option>
-              <option value="probationary member">Set as Probationary Member</option>
-            </select>
-          </div>
-          <button class="lso-sem-btn ghost" id="lsoSemCarry">Carry Over Members</button>
+          <h3>All semesters</h3>
+          <p class="lso-sem-muted">Press “Open this semester” to go back to a previous semester. Its own records come back exactly as you left them.</p>
+          <div class="lso-sem-list">${listHtml}</div>
         </div>
         ` : `
         <div class="lso-sem-card">
-          <p class="lso-sem-muted">Only an Administrator can switch, create, or repair semesters. You can view previous semesters below.</p>
+          <p class="lso-sem-muted">Only an Administrator can change the active semester. You can see which semester is open above.</p>
         </div>
         `}
-
-        <div class="lso-sem-card">
-          <h3>All Semesters</h3>
-          <div class="lso-sem-list">${listHtml}</div>
-        </div>
       </div>
     `;
 
     modal.querySelector('#lsoSemClose').addEventListener('click', closeModal);
-    modal.querySelectorAll('[data-semopt]').forEach((b) => b.addEventListener('click', () => {
-      modal.querySelectorAll('[data-semopt]').forEach((x) => x.classList.remove('sel'));
-      b.classList.add('sel');
-      modal.querySelector('#lsoSemPick').value = b.getAttribute('data-semopt');
-    }));
     if (admin) {
+      modal.querySelectorAll('[data-semopt]').forEach((b) => b.addEventListener('click', () => {
+        modal.querySelectorAll('[data-semopt]').forEach((x) => x.classList.remove('sel'));
+        b.classList.add('sel');
+        modal.querySelector('#lsoSemPick').value = b.getAttribute('data-semopt');
+        const box = modal.querySelector('#lsoSemPreviewBox');
+        if (box) box.innerHTML = '';
+        lastPreview = null;
+      }));
       modal.querySelector('#lsoSemCreate').addEventListener('click', onCreate);
-      modal.querySelector('#lsoSemSet').addEventListener('click', onSetActive);
-      modal.querySelector('#lsoSemCarry').addEventListener('click', onCarryOver);
-      modal.querySelector('#lsoSemHealth').addEventListener('click', onHealth);
-      modal.querySelector('#lsoSemRestore').addEventListener('click', onRestore);
+      modal.querySelector('#lsoSemPreview').addEventListener('click', () => onPreview());
+      modal.querySelectorAll('[data-act="goto"]').forEach((b) => b.addEventListener('click', () => {
+        onPreview(b.getAttribute('data-ay'), Number(b.getAttribute('data-sem')));
+      }));
     }
-    modal.querySelectorAll('[data-act="set"]').forEach((b) => b.addEventListener('click', () =>
-      onSetActive(b.getAttribute('data-ay'), Number(b.getAttribute('data-sem')))));
-    modal.querySelectorAll('[data-act="view"]').forEach((b) => b.addEventListener('click', () =>
-      onView(b.getAttribute('data-ay'), Number(b.getAttribute('data-sem')))));
+  }
+
+  function countChips(counts) {
+    const c = counts || {};
+    return [
+      ['Members', c.members], ['Events', c.events], ['Attendance', c.attendance],
+      ['Duty entries', c.duty_entries], ['Monthly reports', c.monthly_reports]
+    ].map(([label, value]) => `<span class="lso-sem-chip">${label}: ${num(value)}</span>`).join('');
   }
 
   function showMsg(text, kind) {
@@ -346,119 +342,170 @@
     m.className = 'lso-sem-msg ' + (kind === 'err' ? 'err' : kind === 'warn' ? 'warn' : 'ok');
   }
 
-  async function pendingChanges() {
-    try {
-      const snap = window.LSOCloud.getSyncSnapshot ? window.LSOCloud.getSyncSnapshot() : null;
-      if (snap && Array.isArray(snap.pending)) return snap.pending.slice();
-      return (window.LSOCloud.getPendingChanges && window.LSOCloud.getPendingChanges()) || [];
-    } catch { return []; }
-  }
-
-  // Write every unsaved local change to the shared database and prove it landed.
-  // This runs BEFORE a semester switch so a duty entry recorded moments earlier
-  // can never be lost during the transition.
-  async function flushPendingChanges() {
-    const pending = await pendingChanges();
-    if (!pending.length) return { ok: true, pending: [] };
-
-    try {
-      if (window.LSOCloud.flushPending) await window.LSOCloud.flushPending();
-      else if (window.LSOCloud.flush) await window.LSOCloud.flush();
-    } catch (e) {
-      return { ok: false, pending, error: e.message };
-    }
-
-    // Wait for the queue to drain (writes are debounced and retried in the app).
-    // flushDirty() returns immediately when a flush is already running, so the
-    // loop both re-triggers the flush and re-reads the pending queue.
-    for (let i = 0; i < 20; i += 1) {
-      const still = await pendingChanges();
-      if (!still.length) return { ok: true, pending: [] };
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      try {
-        if (window.LSOCloud.flushPending) await window.LSOCloud.flushPending();
-        else if (window.LSOCloud.flush) await window.LSOCloud.flush();
-      } catch (e) { /* retried below */ }
-    }
-    const remaining = await pendingChanges();
-    return { ok: remaining.length === 0, pending: remaining };
-  }
-
-  function lossText(losses) {
-    return (losses || []).map((l) =>
-      `• ${l.collection}: currently ${l.current}, after switch ${l.after_switch} (${l.difference} fewer)`
-    ).join('\n');
-  }
-
-  async function onSetActive(ay, sem, forced) {
+  /* -------- Step 2: show exactly what will happen (nothing changed) ----- */
+  async function onPreview(ay, sem) {
     const modal = modalEl.querySelector('.lso-sem-modal');
     const targetAy = ay != null ? ay : (modal.querySelector('#lsoSemAY').value || '').trim();
     const targetSem = sem != null ? sem : Number(modal.querySelector('#lsoSemPick').value);
-    if (!targetAy) { showMsg('Enter an academic year first.', 'err'); return; }
-    if (![1, 2].includes(targetSem)) { showMsg('Select 1st or 2nd Semester.', 'err'); return; }
+    if (!targetAy) { showMsg('Please enter an academic year first, for example 2026-2027.', 'err'); return; }
+    if (![1, 2].includes(targetSem)) { showMsg('Please choose 1st Semester or 2nd Semester.', 'err'); return; }
 
-    // 1) Save everything that is still only in this browser.
-    const flushed = await flushPendingChanges();
-    if (!flushed.ok) {
-      showMsg(
-        'The switch was cancelled because these changes are still not saved to the shared database: ' +
-        (flushed.pending.join(', ') || 'unknown') +
-        '\n\nPlease wait until the status shows "Shared database connected", then try again. Nothing was changed.',
-        'err'
+    // Make sure the semester exists before previewing.
+    const exists = (semesters || []).some((s) => String(s.academic_year) === targetAy && Number(s.semester) === targetSem);
+    if (!exists) {
+      const ok = window.confirm(
+        `A.Y. ${targetAy} | ${semesterLabel(targetSem)} has not been registered yet.\n\n` +
+        'Register it now? It will start empty, with all your current members carried over.'
       );
+      if (!ok) return;
+      try {
+        await rpc('lso_create_semester', { p_token: token(), p_academic_year: targetAy, p_semester: targetSem });
+        await refresh();
+        renderModal();
+        showMsg(`Registered A.Y. ${targetAy} | ${semesterLabel(targetSem)}. Press “Show me what will happen” to continue.`, 'ok');
+      } catch (e) {
+        showMsg('Could not register the semester: ' + e.message, 'err');
+      }
       return;
     }
 
-    if (!forced) {
-      const proceed = window.confirm(
-        `Switch the entire system to A.Y. ${targetAy} | ${semesterLabel(targetSem)}?\n\n` +
-        'Your current records are saved into this semester and a recovery point is created first. ' +
-        'Records are merged, never deleted.'
-      );
-      if (!proceed) return;
+    const box = modal.querySelector('#lsoSemPreviewBox');
+    box.innerHTML = '<div class="lso-sem-preview"><h3>Checking what will happen…</h3></div>';
+    try {
+      const p = await rpc('lso_semester_switch_preview', {
+        p_token: token(), p_academic_year: targetAy, p_semester: targetSem
+      });
+      lastPreview = { ay: targetAy, sem: targetSem, data: p };
+      renderPreview(p);
+      showMsg('', 'ok');
+    } catch (e) {
+      box.innerHTML = '';
+      showMsg('Could not check the switch: ' + e.message, 'err');
+    }
+  }
+
+  function renderPreview(p) {
+    const modal = modalEl.querySelector('.lso-sem-modal');
+    const box = modal.querySelector('#lsoSemPreviewBox');
+    if (!box) return;
+    const stay = p.records_stay_in_current || {};
+    const fresh = p.records_in_new_semester || {};
+    const mem = p.members_in_new_semester || {};
+    const stayTotal = num(stay.events) + num(stay.attendance) + num(stay.duty_entries) + num(stay.monthly_reports);
+    const freshTotal = num(fresh.events) + num(fresh.attendance) + num(fresh.duty_entries) + num(fresh.monthly_reports);
+    const same = p.current && p.target && p.current.academic_year === p.target.academic_year && p.current.semester === p.target.semester;
+
+    if (same) {
+      box.innerHTML = `<div class="lso-sem-preview">
+        <h3>You are already in ${esc(p.target.key)}</h3>
+        <p class="lso-sem-muted">Nothing needs to change. Choose a different academic year or semester above.</p>
+      </div>`;
+      return;
     }
 
-    showMsg('Saving a recovery point and switching semester…', 'ok');
+    const stayBits = [
+      [stay.events, 'event'], [stay.attendance, 'attendance record'],
+      [stay.duty_entries, 'duty entry'], [stay.monthly_reports, 'monthly report']
+    ].filter(([n]) => num(n) > 0).map(([n, w]) => plural(num(n), w, w + 's')).join(', ');
+
+    box.innerHTML = `
+      <div class="lso-sem-preview">
+        <h3><span class="lso-sem-step">2</span>Here is exactly what will happen</h3>
+
+        <div class="lso-sem-line">
+          <div class="ic">📁</div>
+          <div>
+            <b>Your records STAY in ${esc(p.current.key)}</b>
+            <span>${stayTotal > 0
+              ? `<span class="lso-sem-stay">${esc(stayBits)}</span> stay stored in ${esc(p.current.key)}. They are not copied forward and they are not deleted. You can open ${esc(p.current.key)} again any time to see them.`
+              : 'There are no records in this semester yet, so nothing needs to be moved.'}</span>
+          </div>
+        </div>
+
+        <div class="lso-sem-line">
+          <div class="ic">🆕</div>
+          <div>
+            <b>${esc(p.target.key)} starts ${freshTotal > 0 ? 'with its own saved records' : 'empty — ready for new information'}</b>
+            <span>${freshTotal > 0
+              ? `This semester already has <span class="lso-sem-zero">${plural(num(fresh.events), 'event', 'events')}, ${plural(num(fresh.attendance), 'attendance record', 'attendance records')}, ${plural(num(fresh.duty_entries), 'duty entry', 'duty entries')}, ${plural(num(fresh.monthly_reports), 'monthly report', 'monthly reports')}</span>. Only its own records will be shown — nothing from ${esc(p.current.key)} is added.`
+              : `<span class="lso-sem-zero">0 records</span> at the start. You fill in the attendance, duty hours, events, and reports for ${esc(p.target.key)} as the semester goes. Nothing is copied from ${esc(p.current.key)}.`}</span>
+          </div>
+        </div>
+
+        <div class="lso-sem-line">
+          <div class="ic">👥</div>
+          <div>
+            <b>All members CONTINUE into ${esc(p.target.key)}</b>
+            <span><span class="lso-sem-zero">${plural(num(mem.total), 'person', 'people')}</span> will be present in ${esc(p.target.key)} — ${plural(num(mem.regular_members), 'regular member', 'regular members')}, ${plural(num(mem.trainees), 'trainee', 'trainees')}, and ${plural(num(mem.probationary), 'probationary member', 'probationary members')}. They keep their current classification. No member is ever removed.</span>
+          </div>
+        </div>
+
+        <div class="lso-sem-line">
+          <div class="ic">💾</div>
+          <div>
+            <b>A safety copy is saved first</b>
+            <span>Before anything changes, ${esc(p.current.key)} is stored completely and a recovery point is written. You can always come back to it.</span>
+          </div>
+        </div>
+
+        <div class="lso-sem-row" style="margin-top:14px">
+          <button class="lso-sem-btn primary" id="lsoSemConfirm">Yes, open ${esc(p.target.key)}</button>
+          <button class="lso-sem-btn ghost" id="lsoSemCancel">Cancel — stay in ${esc(p.current.key)}</button>
+        </div>
+      </div>
+    `;
+
+    box.querySelector('#lsoSemCancel').addEventListener('click', () => {
+      box.innerHTML = '';
+      lastPreview = null;
+      showMsg('Cancelled. Nothing was changed.', 'warn');
+    });
+    box.querySelector('#lsoSemConfirm').addEventListener('click', () => onSwitch(p.target.academic_year, p.target.semester));
+    modal.querySelector('.lso-sem-modal').scrollTop = box.offsetTop - 20;
+  }
+
+  /* --------------------- Step 3: perform the switch --------------------- */
+  async function onSwitch(ay, sem) {
+    const proceed = window.confirm(
+      `Open A.Y. ${ay} | ${semesterLabel(sem)}?\n\n` +
+      '• Your current semester keeps its own records.\n' +
+      '• The new semester starts with its own records (empty if it is new).\n' +
+      '• All members, trainees, and probationary members continue into the new semester.\n' +
+      '• A safety copy of the current semester is saved first.'
+    );
+    if (!proceed) return;
+
+    showMsg('Saving a safety copy and opening the semester…', 'ok');
     try {
       const result = await rpc('lso_set_active_semester', {
-        p_token: token(), p_academic_year: targetAy, p_semester: targetSem, p_force: !!forced
+        p_token: token(), p_academic_year: ay, p_semester: sem, p_force: false
       });
       await refresh();
       try { if (window.LSOCloud.loadSharedState) await window.LSOCloud.loadSharedState(); } catch (e) {}
       window.dispatchEvent(new CustomEvent('lso:semester-changed', { detail: result }));
+      lastPreview = null;
+      renderModal();
       const after = result.counts_after || {};
       showMsg(
-        `Active semester is now A.Y. ${result.academic_year} | ${result.label}.\n` +
-        `Records in this semester: ${num(after.members)} members, ${num(after.duty_entries)} duty entries, ` +
-        `${num(after.attendance)} attendance rows, ${num(after.events)} events, ${num(after.monthly_reports)} monthly reports.` +
-        (result.backup_created ? '\nA recovery point was saved before the switch.' : ''),
+        `You are now working in A.Y. ${result.academic_year} | ${result.label}.\n\n` +
+        `• ${num(after.members)} member(s), trainee(s), and probationary member(s) are available.\n` +
+        `• ${num(after.attendance)} attendance record(s), ${num(after.duty_entries)} duty entry(ies), ${num(after.events)} event(s), ${num(after.monthly_reports)} monthly report(s) belong to this semester.\n` +
+        `• A.Y. ${result.previous ? result.previous.key : ''} was saved with all of its own records — open it again any time.\n` +
+        (result.backup_created ? '• A recovery point was saved before the switch.' : ''),
         'ok'
       );
-      renderModal();
     } catch (e) {
       const message = String(e.message || '');
-      if (/would remove records/i.test(message) && !forced) {
-        showMsg(message, 'warn');
-        const proceed = window.confirm(
-          `${message}\n\nContinue anyway? Your current data was already saved as a backup and the current semester was not changed.`
-        );
-        if (proceed) {
-          await onSetActive(targetAy, targetSem, true);
-        }
-        return;
-      }
-      // V92c: a statement timeout is a slow-database problem, not a connection
-      // failure. Say so plainly and confirm that nothing was deleted.
       if (/statement timeout|canceling statement/i.test(message)) {
         showMsg(
-          'The semester switch did not finish because the database stopped the operation — it took too long.\n\n' +
+          'The switch did not finish because the database stopped the operation — it took too long.\n\n' +
           'Nothing was deleted and your current semester is unchanged.\n\n' +
-          'To fix this: run the latest LSO_SEMESTER_MANAGEMENT_V91.sql in Supabase SQL Editor (it contains the performance fix), then try switching again.',
+          'Run the latest LSO_SEMESTER_MANAGEMENT_V91.sql in Supabase SQL Editor (it contains the performance fix), refresh this page, then try again.',
           'warn'
         );
         return;
       }
-      if (/relation .* does not exist|column .* does not exist/i.test(message)) {
+      if (/does not exist/i.test(message)) {
         showMsg(
           'The database is missing part of the Semester Management installation.\n\n' +
           'Run the latest LSO_SEMESTER_MANAGEMENT_V91.sql in Supabase SQL Editor, refresh this page, then try again.\n\n' +
@@ -467,7 +514,7 @@
         );
         return;
       }
-      showMsg('Could not switch semester: ' + message, 'err');
+      showMsg('Could not open the semester: ' + message, 'err');
     }
   }
 
@@ -475,144 +522,20 @@
     const modal = modalEl.querySelector('.lso-sem-modal');
     const ay = (modal.querySelector('#lsoSemAY').value || '').trim();
     const sem = Number(modal.querySelector('#lsoSemPick').value);
-    if (!ay) { showMsg('Enter an academic year first.', 'err'); return; }
-    showMsg('Registering semester…', 'ok');
+    if (!ay) { showMsg('Please enter an academic year first, for example 2026-2027.', 'err'); return; }
+    showMsg('Registering the semester…', 'ok');
     try {
       const res = await rpc('lso_create_semester', { p_token: token(), p_academic_year: ay, p_semester: sem });
       await refresh();
+      lastPreview = null;
+      renderModal();
       showMsg(
-        `${res.created ? 'Registered' : 'Already registered'}: A.Y. ${ay} | ${semesterLabel(sem)}. ` +
-        'Its records start empty and separate — your current semester data is untouched. Use "Set as Active Semester" to switch to it.',
+        `${res.created ? 'Registered' : 'Already registered'}: A.Y. ${ay} | ${semesterLabel(sem)}.\n` +
+        'It starts empty, and all your current members will continue into it. Press “Show me what will happen” to continue.',
         'ok'
       );
-      renderModal();
     } catch (e) {
-      showMsg('Could not create semester: ' + e.message, 'err');
-    }
-  }
-
-  async function onHealth() {
-    const box = modalEl.querySelector('#lsoSemHealthResult');
-    showMsg('Checking where your records are stored…', 'ok');
-    try {
-      const health = await rpc('lso_semester_health', { p_token: token() });
-      const rows = (health.duty_sources || []).map((s) => {
-        const c = s.counts || {};
-        return `<tr>
-          <td>${esc(s.label || s.source)}<br><span class="lso-sem-muted">${esc(s.key || s.reason || '')}</span></td>
-          <td>${num(c.duty_entries)}</td>
-          <td>${num(c.members)}</td>
-          <td>${num(c.attendance)}</td>
-          <td>${num(c.events)}</td>
-          <td>${num(c.monthly_reports)}</td>
-        </tr>`;
-      }).join('');
-      const liveDuty = num((health.active && health.active.counts && health.active.counts.duty_entries));
-      const totalDuty = num(health.duty_sources_total);
-      box.innerHTML = `
-        <table class="lso-sem-table">
-          <thead><tr><th>Where the records are</th><th>Duty entries</th><th>Members</th><th>Attendance</th><th>Events</th><th>Reports</th></tr></thead>
-          <tbody>${rows || '<tr><td colspan="6">No sources found.</td></tr>'}</tbody>
-        </table>
-        <p class="lso-sem-muted">Active semester duty entries: <span class="${liveDuty ? 'lso-sem-ok' : 'lso-sem-bad'}">${liveDuty}</span> · Total duty entries found anywhere in the database: <span class="${totalDuty ? 'lso-sem-ok' : 'lso-sem-bad'}">${totalDuty}</span> · Permanent member database: ${num(health.member_directory)} members · Recovery points: ${(health.recovery_points || []).length}</p>
-      `;
-      if (!liveDuty && totalDuty) {
-        showMsg(`Duty hours were found in the database (${totalDuty} entries) but are not shown in the active semester. Press "Restore Missing Records" to bring them back.`, 'warn');
-      } else {
-        showMsg('Record check complete.', 'ok');
-      }
-    } catch (e) {
-      showMsg('Could not check records: ' + e.message, 'err');
-    }
-  }
-
-  async function onRestore() {
-    const ok = window.confirm(
-      'Restore missing records into the active semester?\n\n' +
-      'The system will search the semester archives, the automatic semester backups, the Recovery Center points, and the permanent member database, then add back anything missing.\n\n' +
-      'Nothing is deleted. A backup of the current data is saved first.'
-    );
-    if (!ok) return;
-    showMsg('Restoring missing records…', 'ok');
-    try {
-      const res = await rpc('lso_semester_restore_records', { p_token: token(), p_scope: 'all', p_backup_id: null });
-      let logNote = '';
-      try {
-        const logRes = await rpc('lso_semester_restore_duty_from_log', { p_token: token() });
-        const addedEntries = num(logRes.entries_added);
-        const addedCommitments = num(logRes.commitments_added);
-        if (addedEntries || addedCommitments) {
-          logNote = `\nRebuilt from the activity log: +${addedEntries} duty entry(ies), +${addedCommitments} commitment(s).`;
-        }
-      } catch (e) { /* the main restore already ran */ }
-      try { if (window.LSOCloud.loadSharedState) await window.LSOCloud.loadSharedState(); } catch (e) {}
-      window.dispatchEvent(new CustomEvent('lso:semester-changed', { detail: res }));
-      const r = res.restored || {};
-      const added = Object.keys(r).filter((k) => num(r[k]) > 0).map((k) => `${k}: +${num(r[k])}`);
-      showMsg(
-        added.length
-          ? `Restored records into the active semester — ${added.join(', ')}.${logNote}`
-          : `The active semester already contains every record found in the database.${logNote || ' Nothing was changed.'}`,
-        added.length || logNote ? 'ok' : 'warn'
-      );
-      await refresh();
-      renderModal();
-      const healthBtn = modalEl.querySelector('#lsoSemHealth');
-      if (healthBtn) healthBtn.click();
-    } catch (e) {
-      showMsg('Could not restore records: ' + e.message, 'err');
-    }
-  }
-
-  async function onCarryOver() {
-    const modal = modalEl.querySelector('.lso-sem-modal');
-    const fromV = modal.querySelector('#lsoSemFrom').value;
-    const toV = modal.querySelector('#lsoSemTo').value;
-    const classification = modal.querySelector('#lsoSemClass').value;
-    if (!fromV || !toV) { showMsg('Select source and target semesters.', 'err'); return; }
-    if (fromV === toV) { showMsg('Source and target must be different.', 'err'); return; }
-    const [sAy, sSem] = fromV.split('|');
-    const [tAy, tSem] = toV.split('|');
-    const ok = window.confirm(
-      `Carry over member profiles from ${semesterKey(sAy, Number(sSem))} into ${semesterKey(tAy, Number(tSem))}? ` +
-      'Existing members in the target are kept; only new profiles are added.'
-    );
-    if (!ok) return;
-    showMsg('Carrying over members…', 'ok');
-    try {
-      const res = await rpc('lso_carry_over_members', {
-        p_token: token(),
-        p_source_ay: sAy, p_source_sem: Number(sSem),
-        p_target_ay: tAy, p_target_sem: Number(tSem),
-        p_default_classification: classification || null
-      });
-      showMsg(`Carried over ${res.carried_count} member(s). Target now has ${res.target_total} member(s).`, 'ok');
-    } catch (e) {
-      showMsg('Could not carry over members: ' + e.message, 'err');
-    }
-  }
-
-  async function onView(ay, sem) {
-    showMsg('Loading semester summary…', 'ok');
-    try {
-      const snap = await rpc('lso_get_semester_snapshot', {
-        p_token: token(), p_academic_year: ay, p_semester: sem
-      });
-      const body = modalEl.querySelector('.lso-sem-body');
-      const card = document.createElement('div');
-      card.className = 'lso-sem-card';
-      card.innerHTML = `
-        <h3>View · ${esc(snap.key || semesterKey(snap.academic_year, snap.semester))}${snap.is_active ? ' (ACTIVE)' : ''}</h3>
-        <div>${countChips(snap.counts)}</div>
-        <p class="lso-sem-muted">${snap.from_archive ? 'Stored in this semester’s archive (read-only reference).' : 'Live data of the active semester.'}</p>
-        <button class="lso-sem-btn ghost" id="lsoSemBack">← Back</button>
-      `;
-      body.appendChild(card);
-      card.querySelector('#lsoSemBack').addEventListener('click', () => card.remove());
-      showMsg('', 'ok');
-      modalEl.querySelector('.lso-sem-modal').scrollTop = body.scrollHeight;
-    } catch (e) {
-      showMsg('Could not load semester: ' + e.message, 'err');
+      showMsg('Could not register the semester: ' + e.message, 'err');
     }
   }
 
@@ -637,5 +560,5 @@
 
   window.addEventListener('lso:cloud-loaded', () => { if (window.LSOCloud) refresh().catch(() => {}); });
 
-  window.LSOSemester = { refresh, openModal, closeModal, checkRecords: () => onHealth() };
+  window.LSOSemester = { refresh, openModal, closeModal };
 })();

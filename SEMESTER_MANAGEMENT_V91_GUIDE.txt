@@ -159,3 +159,95 @@ WHAT TO DO
 
   If it still reports a timeout, run LSO_SEMESTER_DATA_DIAGNOSTIC.sql (read-only)
   and send me the output — it will show the collection sizes so I can tune further.
+
+V93 — THE SEMESTER RULE (records stay, members continue) + EASY WIZARD
+=====================================================================
+
+WHAT CHANGED AND WHY
+--------------------
+The Administrator reported that switching from the 1st to the 2nd Semester copied
+all of the 1st Semester's records into the 2nd Semester. That was correct behaviour
+for V92c, but it is NOT what the organisation needs.
+
+The required rule is:
+
+  * RECORDS belong to ONE semester.
+    Attendance, duty hours, events, monthly reports, and the activity log entered
+    in the 1st Semester STAY in the 1st Semester. They are never copied into the
+    2nd Semester, because the 2nd Semester is filled out again with new
+    information.
+
+  * MEMBERS belong to EVERY semester.
+    Regular members, trainees, and probationary members appear in both the 1st and
+    the 2nd Semester, keeping their current classification. They are never removed
+    by a semester switch.
+
+WHAT WAS WRONG BEFORE (V92c)
+  lso_set_active_semester() contained:
+
+      if the target archive was empty then
+        v_merged := v_live;      -- copied ALL live records into the new semester
+
+  That single line is why every 1st-semester record appeared in the 2nd Semester.
+  It is removed.
+
+  The safety guard also compared record counts and refused a switch that "lost"
+  records — but under the correct rule the new semester is SUPPOSED to start with
+  fewer records, so the guard blocked every correct switch. It now protects
+  MEMBERS only (members must never be reduced).
+
+NEW BEHAVIOUR
+  Opening 2nd Semester for the first time:
+    members      = all current members, trainees, probationary members (same
+                   classification) — they are in BOTH semesters
+    attendance   = 0 (empty, ready for new entries)
+    duty hours   = 0 (empty, ready for new entries)
+    events       = 0 (empty, ready for new entries)
+    reports      = 0 (empty, ready for new entries)
+    The 1st Semester keeps ALL of its own records, untouched.
+
+  Going back to 1st Semester later:
+    its attendance, duty hours, events, and reports come back exactly as left.
+
+  A semester that already has its own records keeps exactly those records; nothing
+  from another semester is ever added to it.
+
+NEW RPC (read-only)
+  lso_semester_switch_preview(p_token, ay, sem)
+    Returns, in plain counts, exactly what will happen before anything changes:
+      records_stay_in_current  -> what remains in the current semester
+      records_in_new_semester  -> what the new semester starts with (0 if new)
+      members_in_new_semester  -> total, regular members, trainees, probationary
+    It writes nothing.
+
+NEW UI (easy to use, 3 steps, nothing hidden)
+  Opening "Semester Management" now shows:
+    * A plain-language explanation at the top of the panel:
+        "Records belong to ONE semester" (they are never copied forward)
+        "Members belong to EVERY semester" (they are never removed)
+    * "You are working in" — the current semester and what it contains.
+    * Step 1 — choose the academic year and 1st/2nd Semester, then press
+      "Show me what will happen".
+    * Step 2 — a green box explains in words and numbers:
+        - which records STAY in the current semester,
+        - whether the new semester starts empty or with its own records,
+        - how many regular members, trainees, and probationary members continue,
+        - that a safety copy is saved first.
+    * Step 3 — one "Yes, open ..." button and one "Cancel" button.
+  Every existing semester has an "Open this semester" button, so returning to an
+  older semester is one click.
+
+WHAT TO DO
+  1. Run the latest LSO_SEMESTER_MANAGEMENT_V91.sql once in Supabase SQL Editor.
+     Idempotent; deletes nothing; replaces the switch function and adds the
+     preview function.
+  2. Hard-refresh the app (Ctrl+F5).
+  3. Open Semester Management, choose 2nd Semester, press "Show me what will
+     happen", read the summary, then confirm.
+
+NOTE ABOUT EXISTING DATA
+  Records that were already copied into the 2nd Semester by the previous version
+  are still stored in the 2nd Semester's own archive. After installing V93 you can
+  clear them in the 2nd Semester by deleting those entries in the normal modules
+  (they will not affect the 1st Semester), or send me the diagnostic output and I
+  will provide a one-off cleanup for the 2nd Semester only.
