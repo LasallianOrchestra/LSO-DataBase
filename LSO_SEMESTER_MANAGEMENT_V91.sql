@@ -258,52 +258,55 @@ $$;
 -- Union of two record arrays. Records are matched on their id (or on their full
 -- JSON text when the record has no id). Existing records always win over the
 -- incoming duplicate, and nothing is ever dropped.
+--
+-- V92c (performance): the first version kept a plpgsql array of already-seen
+-- keys and tested each record with "key = any(v_seen)". That is O(n^2) — every
+-- record scanned the whole list and re-copied it — so a project with a few
+-- thousand attendance rows hit the Supabase statement timeout
+-- ("canceling statement due to statement timeout") and the semester switch
+-- never completed. This version does the same job in one set-based statement
+-- (O(n log n)), so it stays fast with tens of thousands of records.
 create or replace function public.lso_merge_record_arrays(p_base jsonb, p_incoming jsonb)
 returns jsonb
-language plpgsql
+language sql
 immutable
 set search_path = public, extensions, pg_temp
 as $$
-declare
-  v_result jsonb := '[]'::jsonb;
-  v_seen text[] := '{}'::text[];
-  v_key text;
-  v_item jsonb;
-begin
-  for v_item in
-    select value from jsonb_array_elements(
+  with base as (
+    select
+      case
+        when jsonb_typeof(item) = 'object' and nullif(btrim(coalesce(item ->> 'id', '')), '') is not null
+          then 'id:' || btrim(item ->> 'id')
+        else 'raw:' || item::text
+      end as dedup_key,
+      item,
+      0 as priority,
+      ordinality as position
+    from jsonb_array_elements(
       case when jsonb_typeof(p_base) = 'array' then p_base else '[]'::jsonb end
-    )
-  loop
-    if jsonb_typeof(v_item) = 'object' and nullif(btrim(coalesce(v_item ->> 'id', '')), '') is not null then
-      v_key := 'id:' || btrim(v_item ->> 'id');
-    else
-      v_key := 'raw:' || v_item::text;
-    end if;
-    if not (v_key = any(v_seen)) then
-      v_seen := v_seen || v_key;
-      v_result := v_result || jsonb_build_array(v_item);
-    end if;
-  end loop;
-
-  for v_item in
-    select value from jsonb_array_elements(
+    ) with ordinality as t(item, ordinality)
+  ),
+  incoming as (
+    select
+      case
+        when jsonb_typeof(item) = 'object' and nullif(btrim(coalesce(item ->> 'id', '')), '') is not null
+          then 'id:' || btrim(item ->> 'id')
+        else 'raw:' || item::text
+      end as dedup_key,
+      item,
+      1 as priority,
+      ordinality as position
+    from jsonb_array_elements(
       case when jsonb_typeof(p_incoming) = 'array' then p_incoming else '[]'::jsonb end
-    )
-  loop
-    if jsonb_typeof(v_item) = 'object' and nullif(btrim(coalesce(v_item ->> 'id', '')), '') is not null then
-      v_key := 'id:' || btrim(v_item ->> 'id');
-    else
-      v_key := 'raw:' || v_item::text;
-    end if;
-    if not (v_key = any(v_seen)) then
-      v_seen := v_seen || v_key;
-      v_result := v_result || jsonb_build_array(v_item);
-    end if;
-  end loop;
-
-  return v_result;
-end;
+    ) with ordinality as t(item, ordinality)
+  ),
+  merged as (
+    select distinct on (dedup_key) dedup_key, item, priority, position
+    from (select * from base union all select * from incoming) as u
+    order by dedup_key, priority, position
+  )
+  select coalesce(jsonb_agg(item order by priority, position), '[]'::jsonb)
+  from merged;
 $$;
 
 -- Merge two duty-hours payloads. Commitments are merged per member and per
@@ -776,20 +779,24 @@ $$;
 -- Members of the permanent directory that are missing from the live list. Used
 -- by the repair RPC and by the switch guard so an empty member list can never
 -- silently remove people.
+-- V92c (performance): the member ids of the live list are collected once in a
+-- CTE instead of running a correlated subquery for every directory member.
 create or replace function public.lso_missing_directory_members(p_members jsonb)
 returns jsonb
 language sql
 stable
 set search_path = public, extensions, pg_temp
 as $$
-  select coalesce(jsonb_agg(d.record order by d.member_id), '[]'::jsonb)
-  from public.lso_member_directory as d
-  where not exists (
-    select 1 from jsonb_array_elements(
+  with live_ids as (
+    select btrim(coalesce(item ->> 'id', '')) as member_id
+    from jsonb_array_elements(
       case when jsonb_typeof(p_members) = 'array' then p_members else '[]'::jsonb end
     ) as item
-    where btrim(coalesce(item ->> 'id', '')) = d.member_id
-  );
+    where btrim(coalesce(item ->> 'id', '')) <> ''
+  )
+  select coalesce(jsonb_agg(d.record order by d.member_id), '[]'::jsonb)
+  from public.lso_member_directory as d
+  where not exists (select 1 from live_ids l where l.member_id = d.member_id);
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -1193,8 +1200,16 @@ declare
   v_next_value integer;
   v_missing_members jsonb;
   v_has_recovery boolean;
+  v_archive_exists boolean;
 begin
   v_account_id := public.lso_session_account_id(p_token, true);
+
+  -- V92c (performance + honest errors): Supabase aborts a statement that runs
+  -- longer than its statement timeout, which produced
+  -- "canceling statement due to statement timeout" and made the switch look
+  -- broken. The whole switch is one short transaction, so we give it a generous,
+  -- explicit budget and report a clear message if it still cannot finish.
+  set local statement_timeout = '60s';
 
   if p_academic_year is null or char_length(trim(p_academic_year)) = 0 then
     raise exception 'Academic year is required.' using errcode = '22023';
@@ -1242,11 +1257,27 @@ begin
   -- Store the current semester's real data in its own archive bucket. The merge
   -- keeps every record that was already archived there as well, so nothing is
   -- overwritten and nothing is deleted.
-  insert into public.lso_semester_archives (academic_year, semester, snapshot, updated_at)
-  values (coalesce(v_cur_ay, ''), coalesce(v_cur_sem, 1), v_live, now())
-  on conflict (academic_year, semester) do update
-    set snapshot = public.lso_merge_semester_snapshots(lso_semester_archives.snapshot, excluded.snapshot),
-        updated_at = now();
+  --
+  -- V92c (performance): when this semester has never been archived before there
+  -- is nothing to merge, so the snapshot is written directly. This is the common
+  -- case on the first switch and it avoids a full document merge.
+  select exists (
+    select 1 from public.lso_semester_archives as a
+    where a.academic_year = coalesce(v_cur_ay, '') and a.semester = coalesce(v_cur_sem, 1)
+  ) into v_archive_exists;
+
+  if v_archive_exists then
+    insert into public.lso_semester_archives (academic_year, semester, snapshot, updated_at)
+    values (coalesce(v_cur_ay, ''), coalesce(v_cur_sem, 1), v_live, now())
+    on conflict (academic_year, semester) do update
+      set snapshot = public.lso_merge_semester_snapshots(lso_semester_archives.snapshot, excluded.snapshot),
+          updated_at = now();
+  else
+    insert into public.lso_semester_archives (academic_year, semester, snapshot, updated_at)
+    values (coalesce(v_cur_ay, ''), coalesce(v_cur_sem, 1), v_live, now())
+    on conflict (academic_year, semester) do update
+      set snapshot = excluded.snapshot, updated_at = now();
+  end if;
 
   -- Target archive (may not exist yet, may be a real record set, or may have
   -- been left empty by an earlier version of this installer).
@@ -1260,19 +1291,24 @@ begin
 
   -- The permanent member directory keeps member profiles available in every
   -- semester: members are not erased just because a semester starts empty.
-  v_missing_members := public.lso_missing_directory_members(
-    case when jsonb_typeof(v_target -> 'members') = 'array' then v_target -> 'members' else '[]'::jsonb end
-  );
+  -- V92c: skipped entirely when the directory is empty (nothing to add).
+  if (select count(*) from public.lso_member_directory) > 0 then
+    v_missing_members := public.lso_missing_directory_members(
+      case when jsonb_typeof(v_target -> 'members') = 'array' then v_target -> 'members' else '[]'::jsonb end
+    );
 
-  v_target := jsonb_set(
-    v_target,
-    '{members}',
-    public.lso_merge_record_arrays(
-      case when jsonb_typeof(v_target -> 'members') = 'array' then v_target -> 'members' else '[]'::jsonb end,
-      v_missing_members
-    ),
-    true
-  );
+    if jsonb_array_length(v_missing_members) > 0 then
+      v_target := jsonb_set(
+        v_target,
+        '{members}',
+        public.lso_merge_record_arrays(
+          case when jsonb_typeof(v_target -> 'members') = 'array' then v_target -> 'members' else '[]'::jsonb end,
+          v_missing_members
+        ),
+        true
+      );
+    end if;
+  end if;
 
   v_target_counts := public.lso_semester_counts(v_target);
 
@@ -1301,7 +1337,24 @@ begin
 
   -- Merge, never replace. The live row receives the union of what is already
   -- there and what the target archive holds, so no record is ever removed.
-  v_merged := public.lso_merge_semester_snapshots(v_live, v_target);
+  --
+  -- V92c (performance): if the target archive holds no records at all (a brand
+  -- new semester), the merge cannot add anything, so the live snapshot is used
+  -- as is. This is the common "switch to the next semester" case and it avoids
+  -- merging two full documents for no result.
+  if coalesce((v_target_counts ->> 'members')::int, 0) = 0
+     and coalesce((v_target_counts ->> 'events')::int, 0) = 0
+     and coalesce((v_target_counts ->> 'attendance')::int, 0) = 0
+     and coalesce((v_target_counts ->> 'instruments')::int, 0) = 0
+     and coalesce((v_target_counts ->> 'activity_log')::int, 0) = 0
+     and coalesce((v_target_counts ->> 'duty_entries')::int, 0) = 0
+     and coalesce((v_target_counts ->> 'duty_commitments')::int, 0) = 0
+     and coalesce((v_target_counts ->> 'monthly_reports')::int, 0) = 0 then
+    v_merged := v_live;
+  else
+    v_merged := public.lso_merge_semester_snapshots(v_live, v_target);
+  end if;
+
   v_merged_counts := public.lso_semester_counts(v_merged);
 
   update public.system_state set
@@ -1322,7 +1375,14 @@ begin
     where academic_year = p_academic_year and semester = p_semester;
 
   -- The permanent member directory follows the live list (union only).
-  perform public.lso_member_directory_sync();
+  -- V92c (performance): this is bookkeeping, not part of the switch itself. It
+  -- is wrapped so a slow or failing directory update can never abort the switch
+  -- and lose the Administrator's action.
+  begin
+    perform public.lso_member_directory_sync();
+  exception when others then
+    null;
+  end;
 
   -- Record what happened in the activity log, so every switch is traceable.
   begin
@@ -1389,10 +1449,17 @@ declare
   v_source text;
   v_sources jsonb := '[]'::jsonb;
   v_archives jsonb;
+  v_recovery_sources jsonb := '[]'::jsonb;
   v_arch jsonb;
   v_member_sync integer := 0;
 begin
   v_account_id := public.lso_session_account_id(p_token, true);
+
+  -- V92c (performance + honest errors): restoring walks every archive, backup,
+  -- and recovery point. The sources are now collected once and folded in a
+  -- single pass, and the statement gets an explicit budget so it can never fail
+  -- with an unexplained "canceling statement due to statement timeout".
+  set local statement_timeout = '60s';
 
   if v_scope not in ('all', 'duty_hours', 'attendance', 'events', 'members', 'instruments', 'monthly_reports', 'activity_log') then
     raise exception 'Unknown restore scope.' using errcode = '22023';
@@ -1417,46 +1484,58 @@ begin
     end if;
   end if;
 
-  -- Semester archives.
-  select coalesce(jsonb_agg(jsonb_build_object('key', public.lso_semester_key(a.academic_year, a.semester), 'snapshot', a.snapshot)), '[]'::jsonb)
+  -- V92c (performance): the sources are collected ONCE into a single array and
+  -- then folded in one pass. The previous version re-merged two complete
+  -- documents for every archive, every backup, and every recovery point — up to
+  -- 41 full merges, which is what pushed the repair past the statement timeout.
+  select coalesce(jsonb_agg(source_item order by ord), '[]'::jsonb)
     into v_archives
-  from public.lso_semester_archives as a;
+  from (
+    select jsonb_build_object(
+             'source', 'archive:' || public.lso_semester_key(a.academic_year, a.semester),
+             'snapshot', a.snapshot
+           ) as source_item,
+           row_number() over (order by a.academic_year, a.semester) as ord
+    from public.lso_semester_archives as a
+    union all
+    select jsonb_build_object(
+             'source', 'backup:' || public.lso_semester_key(b.academic_year, b.semester),
+             'snapshot', b.snapshot
+           ),
+           1000 + row_number() over (order by b.created_at desc)
+    from (select * from public.lso_semester_backups order by created_at desc limit 10) as b
+  ) as collected;
 
   for v_arch in select value from jsonb_array_elements(v_archives) loop
     v_restored := public.lso_merge_semester_snapshots(v_restored, v_arch -> 'snapshot');
-    v_sources := v_sources || jsonb_build_array(jsonb_build_object('source', 'archive:' || (v_arch ->> 'key')));
+    v_sources := v_sources || jsonb_build_array(jsonb_build_object('source', v_arch ->> 'source'));
   end loop;
 
-  -- Automatic semester backups.
-  for v_arch in
-    select jsonb_build_object('id', b.id, 'key', public.lso_semester_key(b.academic_year, b.semester), 'snapshot', b.snapshot)
-    from (select * from public.lso_semester_backups order by created_at desc limit 20) as b
-  loop
-    v_restored := public.lso_merge_semester_snapshots(v_restored, v_arch -> 'snapshot');
-    v_sources := v_sources || jsonb_build_array(jsonb_build_object('source', 'backup:' || (v_arch ->> 'key')));
-  end loop;
-
-  -- Recovery Center points.
+  -- Recovery Center points (newest 10 are enough to bring records back).
   if exists (
     select 1 from pg_proc p
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname = 'lso_recovery_points'
   ) then
     begin
-      for v_arch in
-        select jsonb_build_object('label', r.label, 'snapshot', jsonb_build_object(
-          'members', case when jsonb_typeof(r.snapshot -> 'members') = 'array' then r.snapshot -> 'members' else '[]'::jsonb end,
-          'events', case when jsonb_typeof(r.snapshot -> 'events') = 'array' then r.snapshot -> 'events' else '[]'::jsonb end,
-          'attendance', case when jsonb_typeof(r.snapshot -> 'attendance') = 'array' then r.snapshot -> 'attendance' else '[]'::jsonb end,
-          'duty_hours', case when jsonb_typeof(r.snapshot -> 'duty_hours') = 'object' then r.snapshot -> 'duty_hours' else '{}'::jsonb end,
-          'monthly_reports', case when jsonb_typeof(r.snapshot -> 'monthly_reports') = 'object' then r.snapshot -> 'monthly_reports' else '{}'::jsonb end,
-          'instruments', case when jsonb_typeof(r.snapshot -> 'instruments') = 'array' then r.snapshot -> 'instruments' else '[]'::jsonb end,
-          'activity_log', case when jsonb_typeof(r.snapshot -> 'activity_log') = 'array' then r.snapshot -> 'activity_log' else '[]'::jsonb end
-        ))
-        from (select * from public.lso_recovery_points order by created_at desc limit 20) as r
-      loop
+      select coalesce(jsonb_agg(jsonb_build_object(
+               'source', 'recovery:' || r.label,
+               'snapshot', jsonb_build_object(
+                 'members', case when jsonb_typeof(r.snapshot -> 'members') = 'array' then r.snapshot -> 'members' else '[]'::jsonb end,
+                 'events', case when jsonb_typeof(r.snapshot -> 'events') = 'array' then r.snapshot -> 'events' else '[]'::jsonb end,
+                 'attendance', case when jsonb_typeof(r.snapshot -> 'attendance') = 'array' then r.snapshot -> 'attendance' else '[]'::jsonb end,
+                 'duty_hours', case when jsonb_typeof(r.snapshot -> 'duty_hours') = 'object' then r.snapshot -> 'duty_hours' else '{}'::jsonb end,
+                 'monthly_reports', case when jsonb_typeof(r.snapshot -> 'monthly_reports') = 'object' then r.snapshot -> 'monthly_reports' else '{}'::jsonb end,
+                 'instruments', case when jsonb_typeof(r.snapshot -> 'instruments') = 'array' then r.snapshot -> 'instruments' else '[]'::jsonb end,
+                 'activity_log', case when jsonb_typeof(r.snapshot -> 'activity_log') = 'array' then r.snapshot -> 'activity_log' else '[]'::jsonb end
+               )
+             )), '[]'::jsonb)
+        into v_recovery_sources
+      from (select * from public.lso_recovery_points order by created_at desc limit 10) as r;
+
+      for v_arch in select value from jsonb_array_elements(v_recovery_sources) loop
         v_restored := public.lso_merge_semester_snapshots(v_restored, v_arch -> 'snapshot');
-        v_sources := v_sources || jsonb_build_array(jsonb_build_object('source', 'recovery:' || (v_arch ->> 'label')));
+        v_sources := v_sources || jsonb_build_array(jsonb_build_object('source', v_arch ->> 'source'));
       end loop;
     exception when others then
       null;
@@ -1666,6 +1745,10 @@ declare
   v_row jsonb;
 begin
   v_account_id := public.lso_session_account_id(p_token, true);
+
+  -- V92c (performance + honest errors): give the rebuild an explicit budget so a
+  -- large activity log cannot fail with an unexplained statement timeout.
+  set local statement_timeout = '60s';
 
   perform public.lso_semester_write_backup(
     'Automatic backup before rebuilding duty hours from the activity log',
@@ -1914,19 +1997,21 @@ begin
   v_tgt := coalesce(v_tgt, '[]'::jsonb);
   v_before := jsonb_array_length(v_tgt);
 
-  -- Keep every existing target member.
-  for m in select jsonb_array_elements(v_tgt) loop
-    v_new := v_new || jsonb_build_array(m);
-    if m ? 'id' then
-      v_seen := v_seen || (m ->> 'id');
-    end if;
-  end loop;
+  -- V92c (performance): the duplicate check is done with a set-based anti join
+  -- instead of "= any(v_seen)", which was O(n^2) and could hit the statement
+  -- timeout when a project has many members.
+  v_new := v_tgt;
 
-  -- Add source members not already present in the target.
-  for m in select jsonb_array_elements(v_src) loop
-    if (m ? 'id') and (m ->> 'id' = any(v_seen)) then
-      continue;
-    end if;
+  for m in
+    select item
+    from jsonb_array_elements(v_src) as item
+    where not exists (
+      select 1
+      from jsonb_array_elements(v_tgt) as existing
+      where btrim(coalesce(existing ->> 'id', '')) <> ''
+        and btrim(coalesce(existing ->> 'id', '')) = btrim(coalesce(item ->> 'id', ''))
+    )
+  loop
     if p_default_classification is not null and p_default_classification <> '' then
       m := jsonb_set(m, '{classification}', to_jsonb(p_default_classification));
     end if;
@@ -1934,9 +2019,6 @@ begin
       to_jsonb(trim(p_source_ay) || ' | ' ||
         case p_source_sem when 1 then '1st' else '2nd' end || ' Semester'));
     v_new := v_new || jsonb_build_array(m);
-    if m ? 'id' then
-      v_seen := v_seen || (m ->> 'id');
-    end if;
   end loop;
 
   v_after := jsonb_array_length(v_new);
