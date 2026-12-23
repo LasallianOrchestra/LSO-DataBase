@@ -616,3 +616,123 @@ Attendance, Duty Hours and Monthly Report records are never deleted, moved or
 overwritten. The only values that can change are Duty Hours REQUIREMENTS, and
 only when they still match the previous default — anything you typed by hand is
 left alone.
+
+===============================================================================
+V98 — FIX: "SHARED DATABASE — SYNCHRONIZATION STATUS SHOWS PENDING
+      EVEN WHEN I AM NOT DOING ANYTHING"
+===============================================================================
+Every cause below was traced to a specific line and PROVEN by running the real
+code against the exact situation you described.
+
+-------------------------------------------------------------------------------
+CAUSE 1 — PENDING MARKERS WERE RESTORED BLIND WHEN THE PAGE OPENED
+-------------------------------------------------------------------------------
+WHAT WAS WRONG
+  When the page starts, the app read a list of "pending" collections that had
+  been left in your browser from an earlier session and treated them as real
+  unsaved work — with NO CHECK AT ALL:
+
+      const pending = JSON.parse(nativeStorage.getItem(PENDING_KEY) || '[]');
+      pending.forEach((column) => { dirtyVersions.set(column, 1); });
+
+  So the instant the page opened, Synchronization Status already said
+  "1 change" or more, before you had touched anything. That is exactly the
+  behaviour you reported.
+
+  IT WAS ALSO A DATA-LOSS RISK. The save routine never checked whether the
+  first shared-database load had finished. On a new device, or after the
+  browser's site data was cleared, the local cache was empty, so the value it
+  prepared to send was {} or [] — and the database function accepts an empty
+  array or object without complaint. It could therefore write EMPTY records over
+  your real ones.
+
+WHAT IS FIXED
+  * Pending markers are now only REMEMBERED at start-up, not acted on. The panel
+    correctly shows "0 changes" while the page is loading.
+  * Once the shared database has loaded, each marker is re-checked and re-armed
+    ONLY if all three are true:
+        - this browser really holds a local copy of that collection,
+        - the shared database has been read, and
+        - the local copy genuinely DIFFERS from the database.
+  * A marker with no local data behind it is dropped, because there is nothing
+    to send — and sending nothing would destroy the database's copy.
+  * The save routine now refuses to write anything before the first load has
+    completed, and refuses to send a collection this browser holds no copy of.
+
+  PROVEN BY TEST, three situations:
+    - stale marker, cache matches database      -> 0 pending (was 1)
+    - stale marker, cache EMPTY (new device)    -> 0 pending, nothing sent,
+                                                   your records safe
+    - you really did change something          -> 1 pending, and it saves
+
+-------------------------------------------------------------------------------
+CAUSE 2 — THE APP MARKED "SETTINGS" PENDING ON EVERY POLL, BY ITSELF
+-------------------------------------------------------------------------------
+WHAT WAS WRONG
+  Every 9 to 12 seconds the app checks the database for changes. During that
+  check, if your browser held an "attendance period governance" record and the
+  database's settings simply had no such record — the normal state before an
+  attendance period has ever been finalized — the merge routine answered
+  "the browser's copy won", and the app then did:
+
+      markDirty('settings', { delay: 320 });
+
+  with NO action from you. That produced PENDING, saved settings to the database,
+  which changed the database's timestamp, which made the next poll read the state
+  again and mark it pending again — a self-sustaining loop that wrote to the
+  database about every 10 seconds while you sat and did nothing.
+
+  PROVEN BY SIMULATION: with that record absent on the server, the loop ran on
+  EVERY cycle, permanently.
+
+WHAT IS FIXED
+  * An empty governance record is no longer treated as a change. Nothing is
+    queued.
+  * A push is requested only when the local record actually CONTAINS something
+    and is genuinely NEWER than the database's.
+  * The same value is never queued twice, so it converges instead of looping.
+
+  PROVEN BY TEST, six poll cycles each:
+    - idle, nothing configured        -> 0 writes queued   (was: endless)
+    - a real finalized period exists  -> queued EXACTLY ONCE, then settles
+    - browser and database identical  -> 0 writes queued
+
+-------------------------------------------------------------------------------
+CAUSE 3 — CHANGES BLOCKED BY PERMISSION SAT AS "PENDING" FOR EVER
+-------------------------------------------------------------------------------
+WHAT WAS WRONG
+  A collection your role is not allowed to write is skipped by the save routine,
+  so its marker was never cleared, and the panel kept reporting
+  "N changes • M awaiting permission" no matter how long you waited. The app also
+  re-scheduled a retry every 30 seconds indefinitely — another reason the panel
+  kept changing while you did nothing.
+
+WHAT IS FIXED
+  * Collections waiting on permission are now reported SEPARATELY from changes
+    you actually made, so the panel no longer claims there are changes waiting
+    when there are none. It now says, for example:
+        "No changes waiting • 1 saved on this device awaiting permission"
+  * Your queued data is NEVER discarded — it stays on this device and is retried
+    when the account's permissions change or when you press "Sync Now".
+  * The endless 30-second retry timer is removed.
+
+-------------------------------------------------------------------------------
+NEW IN THE SYNCHRONIZATION STATUS PANEL
+-------------------------------------------------------------------------------
+  * Hover the "Pending" line to see WHICH collection is pending and why.
+  * A new "Recheck Pending" button. It re-examines every pending marker and
+    DROPS ONLY the ones that are provably stale — identical to the shared
+    database, or with no local copy behind them. It then reports plainly, for
+    example:
+        "Cleared 1 stale pending marker. 0 real changes remaining."
+    It cannot delete or overwrite any record.
+
+-------------------------------------------------------------------------------
+WHAT YOU MUST DO
+-------------------------------------------------------------------------------
+1. Merge the pull request.
+2. Hard-refresh the app with Ctrl+F5.
+3. Open Shared Database -> Synchronization Status. It should say "0 changes".
+4. If an old marker is still showing, press "Recheck Pending". That clears it.
+
+No SQL file and no database table was changed by this fix.

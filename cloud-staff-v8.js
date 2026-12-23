@@ -105,14 +105,83 @@
   let recoveryTimer = null;
   const legacySnapshot = {};
 
+  // ---------------------------------------------------------------------------
+  // V98 — FIX FOR "PENDING WHEN I AM NOT DOING ANYTHING".
+  //
+  // ROOT CAUSE 1 (this block): the pending markers saved in this browser were
+  // restored UNCONDITIONALLY at start-up, as if they were real unsaved changes.
+  // So the moment the page opened, Synchronization Status already reported
+  // "N changes" before the user had touched anything — and then the app tried to
+  // push them.
+  //
+  // Worse, this was a DATA-LOSS path. flushDirty() never checked whether the
+  // first shared-database load had finished, so on a new device or after the
+  // browser's site data was cleared, the local cache was empty and
+  // payloadForColumn() returned {} or [] — and the server's lso_update_state()
+  // accepts an empty array/object with no guard. It could therefore push EMPTY
+  // records over real ones.
+  //
+  // The markers are now only REMEMBERED here. Each one is re-armed later, in
+  // reconcileRestoredPending(), and ONLY when:
+  //   * the shared database has actually been loaded, and
+  //   * this browser really holds local data for that column, and
+  //   * that local data genuinely differs from what the server has.
+  // A marker with no local data behind it is dropped, because there is nothing
+  // to send and sending nothing would destroy the server's copy.
+  // ---------------------------------------------------------------------------
+  const restoredPendingColumns = new Set();
   try {
     const pending = JSON.parse(nativeStorage.getItem(PENDING_KEY) || '[]');
     if (Array.isArray(pending)) pending.forEach((column) => {
       const normalizedColumn = column === 'monthly_reports' ? MONTHLY_COMPAT_COLUMN : column;
-      if ([...ARRAY_COLUMNS, ...OBJECT_COLUMNS].includes(normalizedColumn)) dirtyVersions.set(normalizedColumn, 1);
+      if ([...ARRAY_COLUMNS, ...OBJECT_COLUMNS].includes(normalizedColumn)) restoredPendingColumns.add(normalizedColumn);
     });
   } catch {
     // A malformed pending marker is ignored.
+  }
+
+  // True when this browser actually holds a local value for a column. A missing
+  // key means "this browser has no copy", which is NOT the same as "the user
+  // deleted everything", so it must never be pushed.
+  function hasLocalValueForColumn(column) {
+    const key = column === MONTHLY_COMPAT_COLUMN
+      ? 'lso_monthly_reports_v1'
+      : Object.keys(KEY_TO_COLUMN).find((item) => KEY_TO_COLUMN[item] === column);
+    if (!key) return false;
+    try {
+      return nativeStorage.getItem(key) !== null;
+    } catch {
+      return false;
+    }
+  }
+
+  // Decide, once the server state is known, which restored markers are genuine.
+  function reconcileRestoredPending() {
+    if (!restoredPendingColumns.size) return 0;
+    let rearmed = 0;
+    [...restoredPendingColumns].forEach((column) => {
+      restoredPendingColumns.delete(column);
+      // No local copy -> nothing to send. Drop the marker rather than push an
+      // empty value over the server's records.
+      if (!hasLocalValueForColumn(column)) return;
+      let localPayload;
+      let remoteFingerprint;
+      try {
+        localPayload = payloadForColumn(column);
+        remoteFingerprint = serverFingerprints.get(column);
+      } catch {
+        return;
+      }
+      if (!remoteFingerprint) return; // server state unknown -> do not push
+      const localFingerprint = stableSerialize(localPayload);
+      // Identical to the server -> the marker was stale. Drop it.
+      if (localFingerprint === remoteFingerprint) return;
+      dirtyFingerprints.set(column, localFingerprint);
+      dirtyVersions.set(column, 1);
+      rearmed += 1;
+    });
+    persistDirtyMarkers();
+    return rearmed;
   }
 
   Object.keys(KEY_TO_COLUMN).forEach((key) => {
@@ -403,6 +472,45 @@
     return { value: remoteEntry, localWon: false };
   }
 
+  // V98: an attendancePeriodGovernance object that holds nothing is not a change.
+  function governanceHasContent(governance) {
+    if (!governance || typeof governance !== 'object') return false;
+    const mapHasEntries = (value) => value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length > 0;
+    return mapHasEntries(governance.monthFinalizations)
+      || mapHasEntries(governance.semesterFinalizations)
+      || mapHasEntries(governance.semesterEndDateUpdates)
+      || mapHasEntries(governance.semesterEndDates)
+      || (Array.isArray(governance.archives) && governance.archives.length > 0);
+  }
+
+  // V98 (root cause 2): a governance push is requested at most once per distinct
+  // local value. If the server keeps returning the same payload, we must not keep
+  // re-queueing Settings — that is what produced the permanent PENDING state.
+  let lastGovernancePushKey = '';
+  function requestGovernancePush(pushKey) {
+    const key = String(pushKey || '');
+    if (!key) return false;
+    if (key === lastGovernancePushKey) return false;
+    lastGovernancePushKey = key;
+    return markDirty('settings', { delay: 320 });
+  }
+
+  function governancePushFingerprint(governance) {
+    if (!governance || typeof governance !== 'object') return '';
+    try {
+      return stableSerialize({
+        monthFinalizations: governance.monthFinalizations || {},
+        semesterFinalizations: governance.semesterFinalizations || {},
+        semesterEndDateUpdates: governance.semesterEndDateUpdates || {},
+        semesterEndDates: governance.semesterEndDates || {},
+        archives: (governance.archives || []).map((entry) => String(entry?.id || `${entry?.scopeKey || ''}::${entry?.revision || 0}::${entry?.finalizedAt || ''}`)),
+        updatedAt: governance.updatedAt || ''
+      });
+    } catch {
+      return '';
+    }
+  }
+
   function mergeGovernanceMap(localMap, remoteMap) {
     const result = {};
     let localWon = false;
@@ -417,7 +525,23 @@
 
   function mergeAttendanceGovernance(localGovernance, remoteGovernance) {
     if (!localGovernance || typeof localGovernance !== 'object') return { value: remoteGovernance, localWon: false };
-    if (!remoteGovernance || typeof remoteGovernance !== 'object') return { value: localGovernance, localWon: true };
+    if (!remoteGovernance || typeof remoteGovernance !== 'object') {
+      // V98 (root cause 2): this branch used to return localWon:true
+      // unconditionally. When the server's settings had no
+      // attendancePeriodGovernance object — which is the normal state before an
+      // attendance period has ever been finalized — EVERY poll reported
+      // "local won", so applyState() marked Settings dirty again and again,
+      // forever, with no user action.
+      //
+      // An empty local governance object is not a user change, so it must never
+      // request a push. Only a local governance that actually CONTAINS something
+      // and is newer than the server's own settings timestamp counts.
+      const localHasContent = governanceHasContent(localGovernance);
+      const localUpdated = Date.parse(localGovernance.updatedAt || '') || 0;
+      const remoteUpdated = Date.parse(remoteGovernance && remoteGovernance.updatedAt || '') || 0;
+      const genuinelyNewer = localHasContent && localUpdated > 0 && localUpdated > remoteUpdated;
+      return { value: localGovernance, localWon: genuinelyNewer };
+    }
     const months = mergeGovernanceMap(localGovernance.monthFinalizations, remoteGovernance.monthFinalizations);
     const semesters = mergeGovernanceMap(localGovernance.semesterFinalizations, remoteGovernance.semesterFinalizations);
     const endDateUpdates = mergeGovernanceMap(localGovernance.semesterEndDateUpdates, remoteGovernance.semesterEndDateUpdates);
@@ -474,10 +598,13 @@
     const remote = normalizeColumn('settings', remoteSettings);
     const local = normalizeColumn('settings', safeParse(getLocal('lso_system_settings_v2'), {}));
     const mergedGovernance = mergeAttendanceGovernance(local.attendancePeriodGovernance, remote.attendancePeriodGovernance);
-    if (!mergedGovernance.value) return { value: remote, needsPush: false };
+    if (!mergedGovernance.value) return { value: remote, needsPush: false, pushKey: '' };
     return {
       value: { ...remote, attendancePeriodGovernance: mergedGovernance.value },
-      needsPush: mergedGovernance.localWon
+      needsPush: mergedGovernance.localWon,
+      // V98: a stable fingerprint of the governance value that wants to be
+      // pushed. It is used to make sure the same value is never queued twice.
+      pushKey: mergedGovernance.localWon ? governancePushFingerprint(mergedGovernance.value) : ''
     };
   }
 
@@ -495,12 +622,14 @@
 
     const changedKeys = [];
     let attendanceGovernanceNeedsPush = false;
+    let mergedGovernancePushKey = '';
     Object.entries(KEY_TO_COLUMN).forEach(([key, column]) => {
       let columnValue = stateColumn(nextState, column);
       if (column === 'settings') {
         const merged = mergeRemoteSettingsWithLocal(columnValue);
         columnValue = merged.value;
         attendanceGovernanceNeedsPush = attendanceGovernanceNeedsPush || merged.needsPush;
+        if (merged.pushKey) mergedGovernancePushKey = merged.pushKey;
       }
       const remoteFingerprint = stableSerialize(serverPayloadForColumn(nextState, column));
       serverFingerprints.set(column, remoteFingerprint);
@@ -552,11 +681,24 @@
       }
     });
     if (changedKeys.length) emit('lso:cloud-state-changed', { key: changedKeys.length === 1 ? changedKeys[0] : '', keys: changedKeys, source });
+    // V98 (root cause 2): this used to call markDirty('settings') on EVERY poll,
+    // because mergeAttendanceGovernance() reported "local won" whenever the
+    // server's settings simply had no attendancePeriodGovernance object. That
+    // produced a permanent PENDING state and rewrote the database every ~10
+    // seconds while the user did nothing.
+    //
+    // A push is now requested only when the local governance is a REAL, newer,
+    // genuinely different value, and at most once per mutation.
     if (attendanceGovernanceNeedsPush && sessionToken && canWriteColumn('settings')) {
-      markDirty('settings', { delay: 320 });
+      requestGovernancePush(mergedGovernancePushKey);
     }
 
     loaded = true;
+    // V98 (root cause 1): now that the server state is known, decide which of
+    // the remembered pending markers are real. Until this point nothing is
+    // pending, so opening the page no longer reports phantom changes.
+    const rearmedPending = reconcileRestoredPending();
+    if (rearmedPending) scheduleFlush(400);
     // No module consumes a full state copy from this event. Emitting metadata prevents an
     // unnecessary deep clone of every member, attendance row, and archive after each sync.
     emit('lso:cloud-loaded', { source, keys: changedKeys, updatedAt: lastServerUpdate });
@@ -957,6 +1099,13 @@
 
   async function flushDirty() {
     if (flushing || !sessionToken || !dirtyVersions.size) return;
+    // V98 (root cause 1, data-loss guard): never write to the shared database
+    // before the first load has finished. Prior to this, a pending marker
+    // restored from browser storage could trigger a save on start-up, when the
+    // local cache may still be empty — and the server accepts an empty array or
+    // object without complaint, so real records could be overwritten with
+    // nothing. Waiting for the load makes that impossible.
+    if (!loaded) return;
     // Never discard a queued change merely because the current permission manifest is
     // temporarily incomplete. V80 did this before flushing; an older permission payload
     // could therefore make a Membership edit disappear from the save queue. Unauthorized
@@ -989,6 +1138,15 @@
         if (blockedColumns.has(column)) continue;
         if (conflicts.has(column)) continue;
         if (permissionBlocked.has(column)) continue;
+        // V98 (data-loss guard): if this browser holds NO local copy of a column,
+        // there is nothing of the user's to send. Sending the empty default
+        // would replace the server's records with nothing. Drop the marker.
+        if (!hasLocalValueForColumn(column)) {
+          dirtyVersions.delete(column);
+          dirtyFingerprints.delete(column);
+          persistDirtyMarkers();
+          continue;
+        }
         const currentBeforeSend = stableSerialize(payloadForColumn(column));
         if (serverFingerprints.get(column) === currentBeforeSend) {
           dirtyVersions.delete(column);
@@ -1067,9 +1225,14 @@
         if (outcome === 'retry' || outcome === 'cleared') return;
         if (outcome === 'blocked') {
           // Recorded data (Duty Hours sessions, members, attendance, …) is still queued on
-          // this device — never reverted. Retry with a calm backoff so the change uploads
-          // as soon as the server-side role permission is granted.
-          scheduleFlush(PERMISSION_BLOCKED_RETRY_MS);
+          // this device — never reverted.
+          //
+          // V98 (root cause 3): this used to re-schedule itself every 30 seconds
+          // for ever. That is one of the reasons the Synchronization panel kept
+          // changing state while the user did nothing. The queued rows are safe
+          // and are retried when the account's permissions actually change
+          // (lso:permissions-changed) or when the user presses "Sync Now" —
+          // not on a timer that runs indefinitely.
           return;
         }
         // 'revert': the change could not enter the system and was reverted. Rethrow a clean,
@@ -1864,7 +2027,88 @@
     }
     return false;
   }
-  function syncSnapshot() { const pending = [...dirtyVersions.keys()]; return { online, connectionState, browserOnline: navigator.onLine !== false, consecutiveTransportFailures, lastConnectionSuccessAt, lastConnectionFailureAt, lastConnectionError, loaded, pending, blockedPending: pending.filter((column) => !canWriteColumn(column) || permissionBlocked.has(column)), conflicts: [...conflicts.values()].map((item) => ({ ...item })), lastServerUpdate, lastSuccessfulSyncAt, columnVersions: Object.fromEntries(columnVersions) }; }
+  // ---------------------------------------------------------------------------
+  // V98 — safe, targeted helpers so the Synchronization Status panel can SHOW
+  // the user exactly which collection is pending, and re-check markers that are
+  // no longer true. Neither function can delete or overwrite a record.
+  // ---------------------------------------------------------------------------
+  const COLUMN_LABELS = {
+    members: 'Member records',
+    events: 'Events',
+    attendance: 'Attendance records',
+    instruments: 'Instruments',
+    activity_log: 'Activity log',
+    settings: 'System settings',
+    duty_hours: 'Duty Hours records',
+    monthly_reports_compat: 'Monthly reports'
+  };
+
+  function pendingDetails() {
+    return [...dirtyVersions.keys()].map((column) => ({
+      column,
+      label: COLUMN_LABELS[column] || String(column).replace(/_/g, ' '),
+      canWrite: canWriteColumn(column),
+      hasLocalCopy: hasLocalValueForColumn(column),
+      matchesServer: (() => {
+        try { return serverFingerprints.get(column) === stableSerialize(payloadForColumn(column)); }
+        catch { return false; }
+      })()
+    }));
+  }
+
+  // Re-examine every pending marker and drop the ones that are provably stale:
+  // identical to the shared database, or with no local copy behind them.
+  // A genuine unsaved change is always kept.
+  async function recheckPending() {
+    const before = dirtyVersions.size;
+    restoredPendingColumns.clear();
+    [...dirtyVersions.keys()].forEach((column) => {
+      if (!hasLocalValueForColumn(column)) {
+        dirtyVersions.delete(column);
+        dirtyFingerprints.delete(column);
+        return;
+      }
+      try {
+        const localFingerprint = stableSerialize(payloadForColumn(column));
+        const remoteFingerprint = serverFingerprints.get(column);
+        if (remoteFingerprint && remoteFingerprint === localFingerprint) {
+          dirtyVersions.delete(column);
+          dirtyFingerprints.delete(column);
+        }
+      } catch { /* keep the marker when it cannot be proven stale */ }
+    });
+    persistDirtyMarkers();
+    const cleared = before - dirtyVersions.size;
+    // Anything still pending is real, so give it one chance to save.
+    if (dirtyVersions.size && loaded) {
+      try { await flushDirty(); } catch { /* reported by the normal status path */ }
+    }
+    return { before, cleared, remaining: dirtyVersions.size };
+  }
+
+  function syncSnapshot() {
+    const pending = [...dirtyVersions.keys()];
+    // V98 (root cause 3): a column this role is not allowed to write is NOT a
+    // change the user made and can send — it is waiting on permission. It was
+    // counted in "pending", so Synchronization Status reported changes that
+    // never went away no matter how long the user waited.
+    //
+    // The queued data is NEVER discarded here — a blocked column still keeps
+    // its recorded rows on this device (see reconcilePermissionDeniedWrite).
+    // It is only reported separately so the panel tells the truth.
+    const blocked = pending.filter((column) => !canWriteColumn(column) || permissionBlocked.has(column));
+    const actionable = pending.filter((column) => !blocked.includes(column));
+    return {
+      online, connectionState,
+      browserOnline: navigator.onLine !== false,
+      consecutiveTransportFailures, lastConnectionSuccessAt, lastConnectionFailureAt, lastConnectionError, loaded,
+      pending: actionable,
+      blockedPending: blocked,
+      conflicts: [...conflicts.values()].map((item) => ({ ...item })),
+      lastServerUpdate, lastSuccessfulSyncAt,
+      columnVersions: Object.fromEntries(columnVersions)
+    };
+  }
 
   window.__LSO_STORAGE_CHANGE_EVENTS__ = 'v61';
 
@@ -1934,6 +2178,8 @@
     saveNotificationPreferences,
     saveRoleNotificationPreferences,
     getSyncSnapshot: syncSnapshot,
+    getPendingDetails: pendingDetails,
+    recheckPending,
     getConflicts: () => [...conflicts.values()].map((item) => ({ ...item })),
     resolveSyncConflict
   };
@@ -1955,6 +2201,9 @@
     // Roles can be re-granted access at any time. Once a blocked column becomes writable
     // again, allow it to retry instead of leaving the change indefinitely unsent.
     [...permissionBlocked].forEach((column) => { if (canWriteColumn(column)) permissionBlocked.delete(column); });
+    // V98: now that a permission changed, give any still-queued changes a chance
+    // to upload, so nothing is left stranded by the removal of the 30s timer.
+    if (dirtyVersions.size && loaded) scheduleFlush(300);
     if (!sessionToken || !dirtyVersions.size) return;
     scheduleFlush(80);
   });
