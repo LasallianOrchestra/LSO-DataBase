@@ -111,3 +111,51 @@ NOTES
 * It never deletes records; every write is a merge.
 * Settings (role permissions, maintenance mode) are still organization-wide and
   are never swapped by a semester change.
+
+V92c — FIX FOR "canceling statement due to statement timeout"
+--------------------------------------------------------------
+SYMPTOM
+  Switching the active semester showed a red "Shared Database needs attention /
+  NET-CONNECTION-001" notice with the text
+  "canceling statement due to statement timeout", and the switch did not happen.
+
+CAUSE
+  It was NOT a network problem. The semester merge helpers were written in a way
+  that becomes much slower as data grows:
+    * each record was compared against an ever-growing list of already-seen keys
+      ("key = any(v_seen)") and that list was re-copied on every record -> O(n^2).
+  A single switch performed several full merges plus a member-directory sync, so
+  on a project with a few thousand attendance rows Supabase aborted the statement
+  at its statement timeout. Nothing was deleted — the operation simply never
+  finished.
+
+FIX
+  1. lso_merge_record_arrays()  -> one set-based statement (O(n log n)) instead of
+     a row-by-row plpgsql loop. Same result, orders of magnitude faster.
+  2. lso_missing_directory_members() -> member ids collected once in a CTE instead
+     of a correlated subquery per member.
+  3. lso_carry_over_members()   -> anti join instead of "= any(v_seen)".
+  4. Fast paths in lso_set_active_semester():
+       * first time a semester is archived -> written directly, no full merge;
+       * target archive is empty (new semester) -> the live snapshot is kept as
+         is instead of merging two full documents for no result;
+       * member-directory sync is wrapped so it can never abort the switch.
+  5. lso_semester_restore_records(): sources (archives + backups + recovery
+     points) are collected once and folded in a single pass; backup and recovery
+     scans limited to the newest 10 each.
+  6. The switch, restore, and duty-rebuild RPCs set an explicit 60-second
+     statement budget, so they cannot be cut off by the default timeout.
+  7. Honest error messages in the app:
+       * "statement timeout" now explains that the database stopped a slow
+         operation and that nothing was deleted;
+       * a missing table/column points to the installer instead of being reported
+         as a network failure.
+
+WHAT TO DO
+  1. Run the latest LSO_SEMESTER_MANAGEMENT_V91.sql once in Supabase SQL Editor.
+     It is idempotent and does not delete anything.
+  2. Hard-refresh the app (Ctrl+F5) so the updated JavaScript loads.
+  3. Switch the semester again. It should complete in a moment.
+
+  If it still reports a timeout, run LSO_SEMESTER_DATA_DIAGNOSTIC.sql (read-only)
+  and send me the output — it will show the collection sizes so I can tune further.

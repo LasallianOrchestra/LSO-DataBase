@@ -571,6 +571,20 @@
     if (/failed to fetch|networkerror|load failed/i.test(message)) {
       return 'The Supabase project could not be reached. Verify the Project URL, project status, and internet connection.';
     }
+    // V92c: a Supabase statement timeout is not a network problem, and it must not
+    // be shown as "Shared Database needs attention / NET-CONNECTION-001". The
+    // database aborted a slow statement, so the operation did not finish. Tell the
+    // user what actually happened and that no data was lost.
+    if (/canceling statement due to statement timeout|statement timeout/i.test(message)) {
+      return 'The database stopped the operation because it took too long, so it did not complete. Nothing was deleted. Run the latest LSO_SEMESTER_MANAGEMENT_V91.sql in Supabase SQL Editor (it fixes the slow operation), then try again.';
+    }
+    // V92c: a missing table/column is an installation problem, not a network one.
+    if (/relation .* does not exist/i.test(message)) {
+      return 'A required database table is missing. Run the latest LSO_SEMESTER_MANAGEMENT_V91.sql in Supabase SQL Editor, then refresh the page.';
+    }
+    if (/column .* does not exist/i.test(message)) {
+      return 'A required database column is missing. Run the latest LSO_SEMESTER_MANAGEMENT_V91.sql in Supabase SQL Editor, then refresh the page.';
+    }
     if (/column [\"']?member_id[\"']? does not exist/i.test(message)) {
       return 'The account database is missing the member_id upgrade. Run LSO_MASTER_DATABASE_REPAIR.sql in Supabase SQL Editor, then refresh this page.';
     }

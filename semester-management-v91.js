@@ -447,6 +447,26 @@
         }
         return;
       }
+      // V92c: a statement timeout is a slow-database problem, not a connection
+      // failure. Say so plainly and confirm that nothing was deleted.
+      if (/statement timeout|canceling statement/i.test(message)) {
+        showMsg(
+          'The semester switch did not finish because the database stopped the operation — it took too long.\n\n' +
+          'Nothing was deleted and your current semester is unchanged.\n\n' +
+          'To fix this: run the latest LSO_SEMESTER_MANAGEMENT_V91.sql in Supabase SQL Editor (it contains the performance fix), then try switching again.',
+          'warn'
+        );
+        return;
+      }
+      if (/relation .* does not exist|column .* does not exist/i.test(message)) {
+        showMsg(
+          'The database is missing part of the Semester Management installation.\n\n' +
+          'Run the latest LSO_SEMESTER_MANAGEMENT_V91.sql in Supabase SQL Editor, refresh this page, then try again.\n\n' +
+          'Technical detail: ' + message,
+          'err'
+        );
+        return;
+      }
       showMsg('Could not switch semester: ' + message, 'err');
     }
   }
