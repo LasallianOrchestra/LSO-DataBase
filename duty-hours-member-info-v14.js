@@ -716,6 +716,73 @@
     return { label: 'Awaiting review', className: 'pending' };
   }
 
+  // ---------------------------------------------------------------------------
+  // V100 — CANCEL A DUTY HOURS REQUEST.
+  //
+  // A Trainee/Probationary member can cancel their own request from the
+  // "Duty Request Status" card. Cancelling removes it from the Administrator's
+  // approval queue, and because the ledger only ever counts APPROVED requests,
+  // a cancelled request is never recorded there.
+  //
+  // SAFETY — the Cancel button is offered ONLY when it is genuinely safe:
+  //   * the request belongs to the signed-in member, and
+  //   * no Administrator has approved any part of it, and
+  //   * it carries no credited minutes.
+  // Approved duty time is real recorded data, so it can never be removed from
+  // here — the member is told to ask the Administrator instead.
+  // The database enforces all of this as well, so it cannot be bypassed.
+  // ---------------------------------------------------------------------------
+  function cancelOptionsFor(entry) {
+    if (!entry || !isTraineeAccount()) return { canCancelRequest: false, canCancelTimeOut: false, reason: '' };
+    const inStatus = punchStatus(entry, 'TimeIn');
+    const outStatus = punchStatus(entry, 'TimeOut');
+    const minutes = Math.max(0, minuteValue(entry.minutes));
+    const inReviewed = Boolean(String(entry.timeInReviewedAt || '') || String(entry.timeInReviewedBy || ''));
+    const outReviewed = Boolean(String(entry.timeOutReviewedAt || '') || String(entry.timeOutReviewedBy || ''));
+    const approved = inStatus === 'Approved' || inReviewed || outStatus === 'Approved' || outReviewed || minutes > 0;
+    const canCancelRequest = !approved && (inStatus === 'Pending' || outStatus === 'Pending');
+    const canCancelTimeOut = Boolean(entry.timeOut) && outStatus === 'Pending' && !outReviewed;
+    const reason = approved
+      ? 'This request has already been approved, so it cannot be cancelled here. Ask the Administrator if it needs to be corrected.'
+      : '';
+    return { canCancelRequest, canCancelTimeOut, reason };
+  }
+
+  async function cancelDutyRequest(entryId, scope) {
+    const data = loadData();
+    const entry = data.entries.find((item) => String(item.id) === String(entryId));
+    if (!entry) { window.LSOApp?.showToast?.('That Duty Hours request could not be found.', true); return; }
+    const options = cancelOptionsFor(entry);
+    const cancellingTimeOut = scope === 'timeout';
+    if (cancellingTimeOut ? !options.canCancelTimeOut : !options.canCancelRequest) {
+      window.LSOApp?.showToast?.(options.reason || 'This request can no longer be cancelled.', true);
+      renderAll();
+      return;
+    }
+
+    const question = cancellingTimeOut
+      ? 'Cancel your pending Time Out request?\n\nYour approved Time In is kept. You will go back to being timed in and can submit a new Time Out.'
+      : 'Cancel this Duty Hours request?\n\n' +
+        '• It will be removed from the Administrator\u2019s approval queue straight away.\n' +
+        '• It will NOT be recorded in your Duty Hours ledger.\n' +
+        '• No duty time will be credited for it.\n\n' +
+        'This cannot be undone. Do you want to continue?';
+    if (!window.confirm(question)) return;
+
+    try {
+      if (!window.LSOCloud?.cancelDutyRequest) throw new Error('The shared database connection is not ready. Refresh the page and try again.');
+      await window.LSOCloud.cancelDutyRequest(entryId, cancellingTimeOut ? 'timeout' : 'request');
+      window.LSOApp?.showToast?.(cancellingTimeOut
+        ? 'Your Time Out request has been cancelled. Your approved Time In was kept.'
+        : 'Your Duty Hours request has been cancelled. It was removed from the approval queue and will not be recorded in your ledger.');
+    } catch (error) {
+      const message = String(error?.message || error || 'Unknown error');
+      window.LSOApp?.showToast?.(message, true);
+    }
+    try { await refreshDutyState({ announce: false }); } catch (e) { /* the normal refresh path covers it */ }
+    renderAll();
+  }
+
   function isOpenPunch(entry) {
     if (!entry || entry.entryType !== 'Duty' || entry.timeOut) return false;
     const inStatus = punchStatus(entry, 'TimeIn');
@@ -832,6 +899,26 @@
           <div><span>Duration</span><strong>${safeText(duration)}</strong></div>
           <div><span>Member/s Approved</span><strong>${safeText(entry.memberApprovers || 'Not provided')}</strong></div>
         </div>
+        ${(() => {
+          // V100: the Cancel action. Shown only where it is genuinely safe.
+          const options = cancelOptionsFor(entry);
+          const buttons = [];
+          if (options.canCancelRequest) {
+            buttons.push(`<button class="button button-danger duty-cancel-button" data-duty-cancel-request="${safeText(entry.id)}" type="button">Cancel</button>`);
+          } else if (options.canCancelTimeOut) {
+            buttons.push(`<button class="button button-danger duty-cancel-button" data-duty-cancel-timeout="${safeText(entry.id)}" type="button">Cancel Time Out request</button>`);
+          }
+          // Only explain why cancelling is unavailable when there is no button.
+          if (!buttons.length) {
+            return options.reason
+              ? `<p class="duty-cancel-note">${safeText(options.reason)}</p>`
+              : '';
+          }
+          const hint = options.canCancelRequest
+            ? 'Cancelling removes this request from the approval queue. It will not be recorded in your Duty Hours ledger.'
+            : 'Cancelling withdraws the pending Time Out request only. Your approved Time In is kept.';
+          return `<footer class="duty-session-cancel-actions">${buttons.join('')}<small>${safeText(hint)}</small></footer>`;
+        })()}
       </article>`;
     }).join('') : '<div class="empty-state compact-empty duty-session-empty"><h4>No duty request has been submitted today</h4><p>Press Submit Time In once. The saved request will immediately appear here while it waits for an assigned Duty Hours reviewer.</p></div>';
   }
@@ -2067,6 +2154,21 @@ This will record the secure server time for the session that started on ${dateLa
     el('dutySelfTimeOutButton')?.addEventListener('click', timeOutNow);
     el('dutySelfRefreshButton')?.addEventListener('click', (event) => refreshDutyState({ announce: true, button: event.currentTarget }));
     el('dutyAdminRefreshButton')?.addEventListener('click', (event) => refreshDutyState({ announce: true, button: event.currentTarget }));
+
+    // V100 — the Cancel button in "Duty Request Status".
+    el('dutyTodaySessions')?.addEventListener('click', (event) => {
+      const cancelRequest = event.target.closest('[data-duty-cancel-request]');
+      if (cancelRequest) {
+        event.preventDefault();
+        cancelDutyRequest(cancelRequest.dataset.dutyCancelRequest, 'request');
+        return;
+      }
+      const cancelTimeOut = event.target.closest('[data-duty-cancel-timeout]');
+      if (cancelTimeOut) {
+        event.preventDefault();
+        cancelDutyRequest(cancelTimeOut.dataset.dutyCancelTimeout, 'timeout');
+      }
+    });
     el('dutyApprovalTableBody')?.addEventListener('click', (event) => {
       const button = event.target.closest('[data-duty-punch-review]');
       if (button) reviewDutyPunch(button.dataset.entryId, button.dataset.punchType, button.dataset.dutyPunchReview);

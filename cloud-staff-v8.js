@@ -1786,6 +1786,29 @@
     return cloneState();
   }
 
+  // V100 — cancel a pending Duty Hours request owned by the signed-in
+  // Trainee/Probationary member. The database enforces every rule: own request
+  // only, never once an Administrator has approved it, never once it carries
+  // credited minutes. Cancelling removes the request from the Administrator's
+  // approval queue, so it can never reach the Duty Hours ledger.
+  async function cancelDutyRequest(entryId, scope = 'request') {
+    if (!isTraineeAccount()) throw new Error('Only a Trainee/Probationary account can cancel its own Duty Hours request.');
+    const nextState = await rpc('lso_cancel_duty_request', {
+      p_token: sessionToken,
+      p_entry_id: String(entryId || ''),
+      p_scope: scope === 'timeout' ? 'timeout' : 'request'
+    });
+    markConnectionSuccess({ synchronized: true });
+    applyState(nextState, 'duty-cancel');
+    status('online', scope === 'timeout' ? 'Duty Time Out request cancelled' : 'Duty Hours request cancelled');
+    return cloneState();
+  }
+
+  async function dutyCancelPreview(entryId) {
+    if (!isTraineeAccount()) return { ok: true, can_cancel_request: false, can_cancel_timeout: false, reason: 'Only a Trainee/Probationary account may cancel a Duty Hours request.' };
+    return rpc('lso_duty_cancel_preview', { p_token: sessionToken, p_entry_id: String(entryId || '') });
+  }
+
   async function reviewDutyEntry(entryId, decision) {
     if (!canManageDutyHours()) throw new Error('This role is not assigned to manually manage legacy Duty Hours entries.');
     const nextState = await rpc('lso_review_duty_entry', {
@@ -2155,6 +2178,8 @@
     timeOutDuty,
     reviewDutyEntry,
     reviewDutyPunch,
+    cancelDutyRequest,
+    dutyCancelPreview,
     getRolePermissionCenter,
     saveRolePermissionCenter,
     resetRolePermissionCenter,

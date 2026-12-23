@@ -149,7 +149,12 @@
       /* V99: a semester switch this account may not change */
       '.semester-toggle.lso-semester-locked{opacity:.55;pointer-events:none}',
       '.semester-toggle.lso-semester-locked .segment-button{cursor:not-allowed}',
-      '.lso-semester-locked-note{margin-top:6px;font-size:12px;color:#8a5a12;font-weight:600}'
+      '.lso-semester-locked-note{margin-top:6px;font-size:12px;color:#8a5a12;font-weight:600}',
+      /* V100: Cancel action in Duty Request Status */
+      '.duty-session-cancel-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid #e3e9e6}',
+      '.duty-session-cancel-actions small{color:#66766f;font-size:12px;flex:1 1 220px}',
+      '.duty-cancel-button{flex:0 0 auto}',
+      '.duty-cancel-note{margin-top:12px;padding-top:10px;border-top:1px solid #e3e9e6;color:#8a5a12;font-size:12.5px;font-weight:600}'
     ].join('');
     document.head.appendChild(style);
   }
