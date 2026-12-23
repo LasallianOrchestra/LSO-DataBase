@@ -214,11 +214,40 @@
   }
 
   async function refresh() {
+    let previousKey = activeSemester ? activeSemester.key : null;
     try { activeSemester = await rpc('lso_get_active_semester', { p_token: token() }); }
     catch (e) { activeSemester = null; }
     try { semesters = await rpc('lso_list_semesters', { p_token: token() }) || []; }
     catch (e) { semesters = []; }
     updateBadge();
+
+    // V97: announce the active semester so Attendance and Duty Hours can follow
+    // it automatically. Previously the global semester was known only inside
+    // this file, so the Attendance and Duty Hours modules never learned about a
+    // switch and kept showing the previous semester.
+    const key = activeSemester ? activeSemester.key : null;
+    if (key && key !== previousKey) {
+      try {
+        window.dispatchEvent(new CustomEvent('lso:active-semester-loaded', {
+          detail: getActive()
+        }));
+      } catch (e) { /* an event failure must never break the panel */ }
+    }
+  }
+
+  // V97: the active semester in a shape the other modules can use directly.
+  // `semester` is 1 or 2; `label` is 'First Semester' / 'Second Semester', which
+  // is exactly the wording Attendance and Duty Hours already use.
+  function getActive() {
+    if (!activeSemester) return null;
+    const number = Number(activeSemester.semester) || 1;
+    return {
+      academic_year: activeSemester.academic_year || '',
+      semester: number,
+      label: number === 2 ? 'Second Semester' : 'First Semester',
+      key: activeSemester.key || '',
+      raw: activeSemester
+    };
   }
 
   /* --------------------- Step 1: pick a semester ------------------------ */
@@ -687,11 +716,51 @@
 
     showMsg('Saving a safety copy and opening the semester…', 'ok');
     try {
+      // V97: save any unsaved work into the CURRENT semester first, so it is
+      // archived with the semester it belongs to instead of being lost or
+      // carried into the new one.
+      let flushNote = '';
+      try {
+        if (window.LSOCloud && window.LSOCloud.prepareForSemesterSwitch) {
+          const prep = await window.LSOCloud.prepareForSemesterSwitch();
+          if (prep && prep.flushed && prep.pending && prep.pending.length) {
+            flushNote = ' Your unsaved changes were saved to the previous semester first.';
+          } else if (prep && prep.flushed === false && prep.pending && prep.pending.length) {
+            // There IS unsaved work and it could NOT be saved. Switching now
+            // could lose it, so stop and say so plainly.
+            showMsg(
+              'The switch was stopped because you have unsaved changes that could not be saved to the shared database.\n\n' +
+              'Nothing was changed and nothing was lost.\n\n' +
+              'Check your internet connection, wait for the connection badge to say connected, then press the switch again.\n\n' +
+              'Technical detail: ' + (prep.error || 'the pending changes could not be written'),
+              'warn'
+            );
+            return;
+          }
+        } else if (window.LSOCloud && window.LSOCloud.flush) {
+          await window.LSOCloud.flush();
+        }
+      } catch (e) { /* never block the switch on a flush problem */ }
+
       const result = await rpc('lso_set_active_semester', {
         p_token: token(), p_academic_year: ay, p_semester: sem, p_force: false
       });
       await refresh();
-      try { if (window.LSOCloud.loadSharedState) await window.LSOCloud.loadSharedState(); } catch (e) {}
+
+      // V97: reload the shared records CLEANLY. A plain loadSharedState() skips
+      // columns still marked pending in this browser, which left the previous
+      // semester's attendance, duty hours and monthly reports on screen.
+      try {
+        if (window.LSOCloud && window.LSOCloud.reloadForSemesterSwitch) {
+          await window.LSOCloud.reloadForSemesterSwitch();
+        } else if (window.LSOCloud && window.LSOCloud.loadSharedState) {
+          await window.LSOCloud.loadSharedState();
+        }
+      } catch (e) {
+        try { if (window.LSOCloud && window.LSOCloud.loadSharedState) await window.LSOCloud.loadSharedState(); } catch (e2) {}
+      }
+
+      result.lsoFlushNote = flushNote;
       window.dispatchEvent(new CustomEvent('lso:semester-changed', { detail: result }));
       lastPreview = null;
       renderModal();
@@ -848,5 +917,5 @@
 
   window.addEventListener('lso:cloud-loaded', () => { if (window.LSOCloud) refresh().catch(() => {}); });
 
-  window.LSOSemester = { refresh, openModal, closeModal };
+  window.LSOSemester = { refresh, openModal, closeModal, getActive };
 })();

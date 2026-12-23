@@ -79,15 +79,68 @@
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // V97 — Monthly Reports belong to ONE semester.
+  //
+  // Reports were stored under the month alone (state.reports['2026-12']), with
+  // the semester kept only as a field inside the report. So entering the 2nd
+  // Semester still showed the 1st Semester's report for the same month — data
+  // appearing in a semester where it was never entered.
+  //
+  // The fix scopes the report LOOKUP to the active global semester:
+  //   * a report saved in another semester is NOT shown here;
+  //   * it is NOT deleted, moved or rewritten — it stays exactly where it is
+  //     and comes back unchanged when you return to that semester;
+  //   * new reports are filed under their own semester-scoped key, so two
+  //     semesters can hold the same month without ever overlapping.
+  // ---------------------------------------------------------------------------
+  function globalSemesterScope() {
+    try {
+      const active = window.LSOSemester && window.LSOSemester.getActive ? window.LSOSemester.getActive() : null;
+      if (!active) return null;
+      const label = active.label || (Number(active.semester) === 2 ? 'Second Semester' : 'First Semester');
+      return { semester: label, academicYear: active.academic_year || active.academicYear || '' };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function semesterScopeSuffix() {
+    const scope = globalSemesterScope();
+    if (!scope || !scope.academicYear) return '';
+    return `|${scope.academicYear}|${scope.semester}`;
+  }
+
+  function scopedReportKey(monthKey) {
+    return `${monthKey}${semesterScopeSuffix()}`;
+  }
+
+  // True when a stored report really belongs to the semester being viewed.
+  function reportBelongsToActiveSemester(report) {
+    const scope = globalSemesterScope();
+    if (!scope || !scope.academicYear) return true; // no global semester known — do not hide anything
+    if (!report || typeof report !== 'object') return false;
+    const sameSemester = String(report.semester || '') === String(scope.semester);
+    const storedYear = String(report.academicYear || '');
+    const sameYear = !storedYear || storedYear === String(scope.academicYear);
+    return sameSemester && sameYear;
+  }
+
   function blankReport(key) {
     const now = new Date();
     const currentYear = now.getFullYear();
+    // V97: a new report takes its semester and academic year from Semester
+    // Management, not from today's date, so it is filed in the semester the
+    // Administrator is actually working in.
+    const scope = globalSemesterScope();
+    const fallbackSemester = now.getMonth() >= 6 ? 'First Semester' : 'Second Semester';
+    const fallbackYear = now.getMonth() >= 6 ? `${currentYear}-${currentYear + 1}` : `${currentYear - 1}-${currentYear}`;
     return {
       key,
-      month: key,
+      month: String(key).split('|')[0],
       asOfDate: today(),
-      semester: now.getMonth() >= 6 ? 'First Semester' : 'Second Semester',
-      academicYear: now.getMonth() >= 6 ? `${currentYear}-${currentYear + 1}` : `${currentYear - 1}-${currentYear}`,
+      semester: scope ? scope.semester : fallbackSemester,
+      academicYear: scope && scope.academicYear ? scope.academicYear : fallbackYear,
       preparedBy: '',
       preparedTitle: 'EVP for Membership',
       notedBy: '',
@@ -113,8 +166,26 @@
 
   function currentReport() {
     if (pdfContext?.report) return pdfContext.report;
-    if (!state.reports[activeReportKey]) state.reports[activeReportKey] = blankReport(activeReportKey);
-    const report = state.reports[activeReportKey];
+
+    // V97: resolve the report for THIS semester only. See the note above
+    // globalSemesterScope(). A report filed under a different semester is never
+    // shown here, and is never modified or removed.
+    const scopedKey = scopedReportKey(activeReportKey);
+    let report = state.reports[scopedKey];
+
+    if (!report) {
+      const legacy = state.reports[activeReportKey];
+      // Accept the older month-only record ONLY when it really belongs to the
+      // semester now open. Otherwise leave it untouched and start a clean report.
+      if (legacy && reportBelongsToActiveSemester(legacy)) {
+        report = legacy;
+      } else {
+        report = blankReport(activeReportKey);
+      }
+      state.reports[scopedKey] = report;
+    }
+
+    if (!report) { report = blankReport(activeReportKey); state.reports[scopedKey] = report; }
     report.workflowStatus = report.workflowStatus === 'Finalized' ? 'Finalized' : 'Draft';
     report.revision = Math.max(0, Number(report.revision) || 0);
     report.workflowHistory = Array.isArray(report.workflowHistory) ? report.workflowHistory : [];
@@ -1564,6 +1635,31 @@ Continue deleting ${monthLabel(entry.month)}?`)) return;
       applyDeferredSharedRefresh();
     });
     window.addEventListener('lso:auth-changed', () => window.LSORuntimeStability?.schedule?.('monthly-report', renderAll, 100, { viewId: 'monthlyReportView' }));
+
+    // V97: when the Administrator enters another semester, the Monthly Report
+    // must show only THAT semester's report. Previously it kept displaying the
+    // report from the semester you came from.
+    //
+    // Only the on-screen view changes. Reports saved in other semesters stay in
+    // storage untouched and reappear when you return to them.
+    const onSemesterChanged = () => {
+      // Do not yank the page out from under someone who is mid-sentence.
+      if (monthlyEditorFocused()) { pendingRemoteRefresh = true; return; }
+      state = loadState();
+      const scope = globalSemesterScope();
+      try { clearPreview(); } catch (e) { /* preview is cosmetic */ }
+      try { renderTabs(); } catch (e) { /* tabs may not be mounted yet */ }
+      renderAll();
+      if (scope) {
+        status(`Viewing ${monthLabel(activeReportReportMonth())} report for ${scope.semester}${scope.academicYear ? ` • A.Y. ${scope.academicYear}` : ''}.`, '');
+      }
+    };
+    window.addEventListener('lso:semester-changed', () => window.setTimeout(onSemesterChanged, 120));
+    window.addEventListener('lso:active-semester-loaded', () => window.setTimeout(onSemesterChanged, 120));
+  }
+
+  function activeReportReportMonth() {
+    return String(activeReportKey || '').split('|')[0] || currentMonthKey();
   }
 
   function initialize() {
