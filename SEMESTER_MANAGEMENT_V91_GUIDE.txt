@@ -1019,3 +1019,85 @@ No database change. No SQL. No member, account, attendance record, duty entry,
 report or setting in the shared database is read, changed, moved or removed.
 The only thing stored is your own display preference, saved on your own device,
 exactly as before.
+
+===============================================================================
+V102 — FIXES THE TWO ERRORS THAT APPEARED AFTER THE LAST UPDATE
+       "No active shared-database session."  +  "Semester: unavailable"
+===============================================================================
+These two messages had NOTHING to do with the new colours. They were two real
+faults that a hard refresh (Ctrl+F5) makes very likely — and I asked you to press
+Ctrl+F5. Both are now fixed at their actual source.
+
+-------------------------------------------------------------------------------
+PROBLEM 1 — the red error "No active shared-database session."
+-------------------------------------------------------------------------------
+WHERE IT CAME FROM
+  The dashboard refreshes Duty Hours notifications every time the window gains
+  focus, and whenever the tab becomes visible again. On a hard refresh the page
+  re-initialises, and the stored session token is restored a moment AFTER those
+  first calls run.
+
+  So the shared database correctly refused, and said so:
+      loadSharedState()  ->  throw new Error('No active shared-database session.')
+  But Duty Hours caught that and showed it as a LOUD RED ERROR TOAST.
+
+  Not being signed in yet is NOT a Duty Hours error. It is a normal, temporary
+  state — and it was shouting at you as though something had broken.
+
+WHAT IS FIXED
+  * No session yet  ->  it now does nothing, silently. No red toast, ever.
+  * Session expired mid-refresh  ->  also quiet.
+  * A GENUINE failure while you ARE signed in  ->  still reported, but in plain
+    English: "Duty Hours could not be refreshed just now. Use Refresh to try
+    again." instead of a raw technical string.
+  * Submit Time In / Submit Time Out now say something you can act on:
+      "Your session is not active. Please log in again, then submit your Time In."
+  * Duty Hours refreshes itself as soon as a session becomes available.
+
+  PROVEN BY TEST:
+      no session (your screenshot)  -> no toast at all        (was a RED ERROR)
+      session restored             -> "Duty Hours requests refreshed..." (normal)
+      session expires mid-refresh  -> no toast at all        (was a RED ERROR)
+      genuine failure while signed in -> plain-English message, still reported
+
+-------------------------------------------------------------------------------
+PROBLEM 2 — the label "Semester: unavailable"
+-------------------------------------------------------------------------------
+WHERE IT CAME FROM
+  semester-management-v91.js called refresh() the instant the page loaded —
+  which is BEFORE anyone has signed in. The session token was empty, so the
+  database call was guaranteed to fail, and the badge was painted
+  "Semester: unavailable" ... and then never corrected, not even after login.
+
+WHAT IS FIXED
+  * The database is never called without a session. That guaranteed failure is
+    what painted "unavailable" on every single page load.
+  * The badge now tells the truth in each state:
+        not signed in        -> "Semester: sign in to load"
+        signed in, fetching  -> "Loading semester…"
+        database really failed -> "Semester: unavailable"   (only now)
+        loaded               -> "AY 2026-2027 · 1st Semester"
+  * It fills in BY ITSELF: it retries for a short while, and refreshes the
+    moment you log in or your session is recovered.
+
+  PROVEN BY TEST, all five states, using the real function:
+      A) not signed in (your screenshot) -> "Semester: sign in to load"
+      B) signed in, fetching             -> "Loading semester…"
+      C) signed in, database really failed -> "Semester: unavailable"
+      D) signed in, loaded fine          -> "AY 2026-2027 · 1st Semester"
+      E) session lost again              -> "Semester: sign in to load"
+
+-------------------------------------------------------------------------------
+WHAT YOU MUST DO
+-------------------------------------------------------------------------------
+1. Merge the pull request.
+2. Hard-refresh the app with Ctrl+F5.
+   There is NO database step — nothing in Supabase is touched by this fix.
+3. Both messages should be gone. The semester badge should show your real
+   academic year and semester once you are logged in.
+
+YOUR DATA IS SAFE
+-------------------------------------------------------------------------------
+No database change, no SQL, nothing read, changed, moved or removed. Both fixes
+only change how the app behaves when there is no session yet, and what the two
+messages say.

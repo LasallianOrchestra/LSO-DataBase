@@ -180,14 +180,26 @@
     heroActions.appendChild(btn);
   }
 
+  // V102 — FIX FOR THE PERMANENT "Semester: unavailable" LABEL.
+  //
+  // ROOT CAUSE: init() called refresh() the instant the page loaded, which is
+  // BEFORE the user has signed in. token() was '', so the database call failed,
+  // activeSemester was set to null, and the badge was painted
+  // "Semester: unavailable" — and then never corrected, even after login.
+  //
+  // "unavailable" is now shown only when there IS a session and the database
+  // genuinely could not answer. Before sign-in it says so plainly, and the
+  // badge fills in by itself as soon as the session is ready.
+  let semesterLoadState = 'loading';   // loading | ready | signed-out | failed
   function updateBadge() {
     const t = document.getElementById('lsoSemesterBadgeText');
     if (!t) return;
     if (activeSemester && activeSemester.academic_year) {
       t.textContent = `AY ${activeSemester.academic_year} · ${activeSemester.label || semesterLabel(activeSemester.semester)}`;
-    } else {
-      t.textContent = 'Semester: unavailable';
+      return;
     }
+    if (!token()) { t.textContent = 'Semester: sign in to load'; return; }
+    t.textContent = semesterLoadState === 'failed' ? 'Semester: unavailable' : 'Loading semester…';
   }
 
   /* ------------------------------ Modal ---------------------------------- */
@@ -215,10 +227,19 @@
 
   async function refresh() {
     let previousKey = activeSemester ? activeSemester.key : null;
+    // V102: never call the database without a session. That guaranteed failure is
+    // what painted "Semester: unavailable" on every page load.
+    if (!token()) {
+      semesterLoadState = 'signed-out';
+      updateBadge();
+      return;
+    }
+    let failed = false;
     try { activeSemester = await rpc('lso_get_active_semester', { p_token: token() }); }
-    catch (e) { activeSemester = null; }
+    catch (e) { activeSemester = null; failed = true; }
     try { semesters = await rpc('lso_list_semesters', { p_token: token() }) || []; }
-    catch (e) { semesters = []; }
+    catch (e) { semesters = []; failed = true; }
+    semesterLoadState = failed ? 'failed' : 'ready';
     updateBadge();
 
     // V97: announce the active semester so Attendance and Duty Hours can follow
@@ -903,6 +924,27 @@
     buildNavItem();
     buildDashboardButton();
     refresh().catch(() => {});
+    scheduleSemesterRetry();
+  }
+
+  // V102: keep trying briefly, and refresh the moment a session appears, so the
+  // badge always ends up showing the real semester instead of staying stuck.
+  let semesterRetryTimer = null;
+  let semesterRetryCount = 0;
+  function scheduleSemesterRetry() {
+    if (semesterRetryTimer) clearTimeout(semesterRetryTimer);
+    if (activeSemester && activeSemester.academic_year) return;
+    if (semesterRetryCount >= 40) return;
+    semesterRetryTimer = setTimeout(() => {
+      semesterRetryCount += 1;
+      refresh().catch(() => {});
+      scheduleSemesterRetry();
+    }, semesterRetryCount < 8 ? 700 : 3000);
+  }
+  function refreshSemesterNow() {
+    semesterRetryCount = 0;
+    refresh().catch(() => {});
+    scheduleSemesterRetry();
   }
 
   ready(() => {
@@ -915,7 +957,11 @@
     }
   });
 
-  window.addEventListener('lso:cloud-loaded', () => { if (window.LSOCloud) refresh().catch(() => {}); });
+  window.addEventListener('lso:cloud-loaded', () => { if (window.LSOCloud) refreshSemesterNow(); });
+  // V102: also refresh when a login or a recovered session makes one available.
+  ['lso:auth-changed', 'lso:auth-session-recovered', 'lso:enterprise-ready'].forEach((eventName) => {
+    window.addEventListener(eventName, () => { if (window.LSOCloud) refreshSemesterNow(); });
+  });
 
   window.LSOSemester = { refresh, openModal, closeModal, getActive };
 })();

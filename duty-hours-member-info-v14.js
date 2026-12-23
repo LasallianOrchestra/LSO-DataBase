@@ -812,7 +812,25 @@
 
 
 
+  // V102 — FIX FOR THE RED "No active shared-database session." TOAST.
+  //
+  // ROOT CAUSE: the dashboard refreshes Duty Hours notifications on window focus
+  // and when the tab becomes visible. If the page was hard-refreshed (Ctrl+F5),
+  // the session token is restored a moment LATER than those first calls. So
+  // loadSharedState() correctly refused with "No active shared-database
+  // session." — but this catch turned that into a loud RED ERROR TOAST.
+  //
+  // Not being signed in yet is NOT a Duty Hours error. It is a normal, temporary
+  // state. It now fails quietly, and Duty Hours refreshes itself as soon as the
+  // session is available. A genuine failure while signed in is still reported,
+  // but in plain language instead of a raw technical string.
+  function hasSharedSession() {
+    try { return Boolean(window.LSOCloud?.getSessionToken?.()); } catch (e) { return false; }
+  }
+
   async function refreshDutyState({ announce = false, button = null } = {}) {
+    // No session yet -> say nothing and try again when one appears.
+    if (!hasSharedSession()) return false;
     const originalLabel = button?.textContent || '';
     if (button) {
       button.disabled = true;
@@ -826,7 +844,10 @@
       if (announce) window.LSOApp?.showToast?.('Duty Hours requests refreshed from the shared database.');
       return true;
     } catch (error) {
-      window.LSOApp?.showToast?.(error.message || 'Duty Hours could not be refreshed.', true);
+      const raw = String(error?.message || '');
+      // The session disappeared mid-refresh (expired / signed out). Quiet.
+      if (/no active shared-database session|session expired|invalid session|log in again/i.test(raw)) return false;
+      window.LSOApp?.showToast?.('Duty Hours could not be refreshed just now. Use Refresh to try again.', true);
       return false;
     } finally {
       if (button) {
@@ -1309,6 +1330,10 @@
     try {
       // Always read the server before creating a punch. This prevents a stale PWA
       // cache or another device from creating duplicate open requests.
+      if (!hasSharedSession()) {
+        window.LSOApp?.showToast?.('Your session is not active. Please log in again, then submit your Time In.', true);
+        return;
+      }
       if (window.LSOCloud?.loadSharedState) await window.LSOCloud.loadSharedState({ quiet: true });
       const data = loadData();
       const openEntry = activePunchEntry(data, member.id);
@@ -1357,6 +1382,10 @@
     const button = el('dutySelfTimeOutButton');
     setPunchBusy(button, true, 'Checking session…', 'Submit Time Out');
     try {
+      if (!hasSharedSession()) {
+        window.LSOApp?.showToast?.('Your session is not active. Please log in again, then submit your Time Out.', true);
+        return;
+      }
       if (window.LSOCloud?.loadSharedState) await window.LSOCloud.loadSharedState({ quiet: true });
       const openEntry = member ? activePunchEntry(loadData(), member.id) : null;
       if (!openEntry) {
@@ -2265,7 +2294,9 @@ This will record the secure server time for the session that started on ${dateLa
     setRecordMode: (mode) => { recordMode = isStaffAccount() ? 'Active' : mode === 'Archive' ? 'Archive' : 'Active'; renderAll(); },
     deleteArchivedPeriod,
     refresh: () => scheduleRenderAll(0, true),
-    refreshFromServer: () => refreshDutyState({ announce: false })
+    refreshFromServer: () => refreshDutyState({ announce: false }),
+    // V102: no-op when signed out, so callers can never raise a red error.
+    hasSharedSession
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initialize, { once: true });
