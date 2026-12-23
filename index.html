@@ -56,6 +56,7 @@
 <link href="apple-touch-icon.png?v=20260721-pwa-v1" rel="apple-touch-icon"/>
 <link href="manifest.webmanifest?v=20260814-system-refresh-v73" rel="manifest"/>
 <link href="lso-ui-bundle-v73.css?v=20261205-duty-roster-touch-scroll-f11" rel="stylesheet"/>
+<link href="lso-appearance-theme-v101.css?v=20261224-appearance-colours-v101" rel="stylesheet"/>
 <link href="members-directory-print-v1.css?v=20260915-print-directory-v2" rel="stylesheet"/>
 <style id="lso-login-color-critical-v6">
 .auth-card .auth-heading p:not(.eyebrow){color:#42584E!important;opacity:1!important;-webkit-text-fill-color:#42584E!important}.auth-card .auth-heading h2{color:#0B3D2E!important}.auth-card .field>span{color:#2F453B!important}.auth-card input::placeholder{color:#66736D!important;opacity:1!important}.auth-tab{color:#4F6259!important}.auth-tab.active{color:#0B3D2E!important}.auth-submit{color:#fff!important}
@@ -1315,7 +1316,7 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <div aria-live="polite" class="toast-region" id="toastRegion"></div>
 <aside aria-hidden="true" aria-labelledby="accessibilityDrawerTitle" class="accessibility-drawer hidden" id="accessibilityDrawer">
 <div class="accessibility-drawer-header"><div><p class="eyebrow">Personal Display Settings</p><h2 id="accessibilityDrawerTitle">Accessibility &amp; Display</h2></div><button aria-label="Close accessibility controls" class="icon-button" id="closeAccessibilityButton" type="button">×</button></div>
-<div class="accessibility-control-grid"><div class="display-theme-setting span-2"><span class="display-theme-label">Appearance</span><div aria-label="Light or night appearance" class="display-theme-toggle" role="group"><button aria-pressed="false" class="display-theme-option" data-theme-choice="light" type="button">☀ Light</button><button aria-pressed="false" class="display-theme-option" data-theme-choice="night" type="button">☾ Night</button></div><input id="accessibilityTheme" type="hidden" value="light"/></div>
+<div class="accessibility-control-grid"><div class="display-theme-setting span-2"><span class="display-theme-label">Appearance</span><div aria-label="Light or night appearance" class="display-theme-toggle" role="group"><button aria-pressed="false" class="display-theme-option" data-theme-choice="light" type="button"><span class="display-theme-icon" aria-hidden="true">☀</span><span class="display-theme-name">Light</span><span class="display-theme-hint">Bright white surfaces, best in daylight</span></button><button aria-pressed="false" class="display-theme-option" data-theme-choice="night" type="button"><span class="display-theme-icon" aria-hidden="true">☾</span><span class="display-theme-name">Night</span><span class="display-theme-hint">Dark surfaces, easier on the eyes at night</span></button></div><input id="accessibilityTheme" type="hidden" value="light"/></div>
 <label class="field"><span>Text Size</span><select id="accessibilityTextSize"><option value="normal">Normal</option><option value="large">Large</option><option value="extra">Extra Large</option></select></label>
 <label class="field"><span>Contrast</span><select id="accessibilityContrast"><option value="standard">Standard</option><option value="high">High Contrast</option></select></label>
 <label class="field"><span>Motion</span><select id="accessibilityMotion"><option value="system">Follow Device</option><option value="reduced">Reduce Motion</option><option value="full">Full Motion</option></select></label>
@@ -1323,7 +1324,7 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <label class="field"><span>Tables on Small Screens</span><select id="accessibilityTables"><option value="auto">Automatic</option><option value="cards">Always Use Cards</option></select></label>
 <label class="toggle-setting"><input checked="" id="accessibilityFocus" type="checkbox"/><span><strong>Enhanced focus indicators</strong><small>Make keyboard focus easier to follow.</small></span></label>
 </div>
-<div class="accessibility-preview"><span>Preview</span><strong>Readable Lasallian interface</strong><small>Settings are saved only on this device.</small></div>
+<div class="accessibility-preview" id="accessibilityPreview"><span id="accessibilityPreviewEyebrow">Preview — Light appearance</span><strong id="accessibilityPreviewTitle">Readable Lasallian interface</strong><small id="accessibilityPreviewNote">This card shows the colours you will get. Settings are saved only on this device.</small><div class="appearance-sample" aria-hidden="true"><i class="is-primary">Primary button</i><i>Card surface</i><i>Table header</i><i>Muted text</i></div></div>
 <div class="modal-footer"><button class="button button-secondary" id="resetAccessibilityButton" type="button">Reset</button><button class="button button-primary" id="saveAccessibilityButton" type="button">Apply Settings</button></div>
 </aside>
 <div class="accessibility-overlay hidden" id="accessibilityOverlay"></div>
@@ -1379,7 +1380,7 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <script src="permissions-dynamic-v38.js?v=20260817-interview-access-v74"></script>
 <script src="dashboard-command-center-v5.js?v=20260814-premium-ui-r3"></script>
 <script src="login-logo-3d-v1.js?v=20260723-login-logo-3d-v1"></script>
-<script src="system-enterprise-v2.js?v=20260919-self-attendance-v84"></script>
+<script src="system-enterprise-v2.js?v=20261224-appearance-colours-v101"></script>
 <script src="mobile-shell-controller-v37.js?v=20260913-responsive-fixes-v75"></script>
 <script src="role-permission-center-v39.js?v=20261224-semester-permission-punch-fix-v99"></script>
 <script src="role-access-sync-v89.js?v=20261124-access-control-v89"></script>
