@@ -1,0 +1,77 @@
+LSO SEMESTER MANAGEMENT (V91) — DEPLOYMENT GUIDE
+=================================================
+
+WHAT THIS ADDS
+--------------
+A "Semester Management" control in the Dashboard / top bar that lets the
+Administrator switch the entire system between independent 1st / 2nd Semester
+record sets, organized by academic year, without deleting, overwriting, or
+mixing any data.
+
+* Each semester keeps its OWN complete record set (members, events, attendance,
+  duty hours, monthly reports, instruments, activity log).
+* Switching simply loads the target semester's record set. The previous semester
+  is archived and preserved — it can be reviewed any time.
+* Member profiles are preserved across semesters; the Administrator can "Carry
+  Over" members from one semester into another without moving their attendance,
+  duty, or report history.
+* Org-wide settings (role permissions, maintenance mode) are intentionally NOT
+  scoped by semester, so they survive switches.
+
+FILES
+-----
+* LSO_SEMESTER_MANAGEMENT_V91.sql   — the Supabase script (run once).
+* semester-management-v91.js        — the Dashboard UI (already wired in index.html).
+* index.html                        — now loads semester-management-v91.js after
+                                      cloud-staff-v8.js.
+
+DATABASE CHANGES
+----------------
+* New table  lso_semesters            (academic_year, semester, label, is_active)
+* New table  lso_semester_archives    (academic_year, semester, snapshot jsonb)
+* system_state gets two columns: active_academic_year, active_semester
+* New RPCs (all idempotent, safe to re-run the script):
+    lso_get_active_semester(p_token)
+    lso_list_semesters(p_token)
+    lso_get_semester_snapshot(p_token, ay, sem)   -- read-only reference
+    lso_create_semester(p_token, ay, sem, label)  -- Administrator
+    lso_set_active_semester(p_token, ay, sem)     -- Administrator
+    lso_carry_over_members(p_token, sAy, sSem, tAy, tSem, class) -- Administrator
+* lso_get_state now also returns active_academic_year / active_semester.
+
+HOW TO INSTALL
+--------------
+1. Open Supabase SQL Editor for your project.
+2. If you have not already, run the main installer first
+   (LSO_SUPABASE_COMPLETE_INSTALL_V89.sql or later).
+3. Paste the ENTIRE contents of LSO_SEMESTER_MANAGEMENT_V91.sql into a new query
+   and click Run. It is one self-contained script.
+4. Deploy the updated app files (index.html + semester-management-v91.js) to your
+   hosting. Refresh the app and log in as an Administrator.
+
+FIRST-RUN BEHAVIOR
+------------------
+* The installer seeds one semester: A.Y. 2026-2027 | 1st Semester (active).
+* Your EXISTING live data becomes the 1st Semester exactly as it is today — no
+  records are moved, deleted, or modified.
+* 2nd Semester (and any other A.Y.) starts empty and separate.
+
+USING IT
+--------
+* Top-bar badge shows the active A.Y. + semester; click it (or the "Semester
+  Management" nav item / dashboard button) to open the panel.
+* Administrator: enter an Academic Year, pick 1st/2nd Semester, "Create /
+  Register Semester", then "Set as Active Semester". A confirmation appears, and
+  if you have unsaved changes they are saved to the CURRENT semester first.
+* "Carry Over Members" copies member profiles from a source semester into a
+  target semester (optional classification override); existing target members are
+  kept.
+* "View" on any semester shows a read-only summary (counts + member sample) for
+  reference.
+
+SAFETY
+------
+* Switching never deletes data — it archives the current semester and loads the
+  target's independent record set.
+* The script is idempotent (IF NOT EXISTS guards) and contains no unsupported
+  PostgreSQL functions (validated with pglast; 0 jsonb_object_length calls).
