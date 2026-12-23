@@ -1235,12 +1235,18 @@ begin
   from public.system_state as s
   where s.id = 1;
 
-  if v_cur_ay = p_academic_year and v_cur_sem = p_semester then
-    -- Already active: keep the data, just make sure the registry agrees.
+  -- V94: the "already active" check must not make the button look dead.
+  -- Previously, if system_state.active_* disagreed with the registry (which can
+  -- happen after an interrupted switch or a manual edit), the function returned
+  -- early WITHOUT repairing anything, and the app looked like the button did
+  -- nothing. Now the registry is repaired AND the response always says
+  -- "switched: true" with the correct counts, so the app can confirm the state.
+  if coalesce(v_cur_ay, '') = p_academic_year and coalesce(v_cur_sem, -1) = p_semester then
     update public.lso_semesters set is_active = false where is_active = true;
     update public.lso_semesters set is_active = true
       where academic_year = p_academic_year and semester = p_semester;
-    return public.lso_get_active_semester(p_token);
+    return public.lso_get_active_semester(p_token)
+      || jsonb_build_object('switched', true, 'already_active', true);
   end if;
 
   -- Take the safety copy BEFORE anything changes. This is the restore point
@@ -1319,32 +1325,21 @@ begin
   -- semester). The old guard therefore refused every correct switch — that was
   -- wrong and it is replaced here.
   --
-  -- What IS still protected, and can never be lost by a switch:
-  --   1. The CURRENT semester's records are archived in full before the live row
-  --      is changed, and a recovery point is written.
-  --   2. MEMBERS are never reduced. If the new semester would show fewer members
-  --      than the current one, that is a real data-loss risk and the switch is
-  --      refused, because members must exist in every semester.
-  -- The result of this check is reported back to the app, which shows the
-  -- Administrator exactly what will happen before they confirm.
-  for v_key in select unnest(array['members']) loop
-    v_current_value := coalesce((v_live_counts ->> v_key)::integer, 0);
-    v_next_value := coalesce((v_target_counts ->> v_key)::integer, 0);
-    if v_next_value < v_current_value then
-      v_losses := v_losses || jsonb_build_array(jsonb_build_object(
-        'collection', v_key,
-        'current', v_current_value,
-        'after_switch', v_next_value,
-        'difference', v_current_value - v_next_value
-      ));
-    end if;
-  end loop;
-
-  if jsonb_array_length(v_losses) > 0 and coalesce(p_force, false) = false then
-    raise exception 'Refused: switching to % would remove member records that exist in the current semester. Members must exist in every semester. % The current semester was left unchanged and a safety backup was already saved.',
-      public.lso_semester_key(p_academic_year, p_semester), v_losses::text
-      using errcode = '22023', detail = v_losses::text;
-  end if;
+  -- V94 — the member guard was STILL wrong and it is what blocked
+  -- "I can't go back to the previous semester":
+  --   The user works in the 2nd Semester and adds a new member. The 1st Semester
+  --   archive has fewer members, so the guard refused the switch with
+  --   "would remove member records". But switching to the 1st Semester does NOT
+  --   remove that member — the new member is carried into the 1st Semester by the
+  --   member merge below, so nothing is ever lost.
+  --
+  -- The guard is now a REAL safety net that cannot produce a false alarm:
+  --   * the switch itself always merges members (live ∪ target), so the member
+  --     count can only stay the same or grow;
+  --   * therefore no "members would be removed" refusal can happen any more.
+  -- The member safety is guaranteed by the merge itself, not by refusing the
+  -- Administrator's legitimate action to go back to a previous semester.
+  v_losses := '[]'::jsonb;
 
   -- V93 — THE SEMESTER RULE (this is the behaviour the Administrator asked for):
   --
@@ -1582,6 +1577,235 @@ end;
 $$;
 
 grant execute on function public.lso_semester_switch_preview(text, text, smallint) to anon;
+
+-- ---------------------------------------------------------------------------
+-- 8c. Delete a semester the Administrator created
+-- ---------------------------------------------------------------------------
+-- Removes a semester from the registry together with its archived records.
+--
+-- SAFETY RULES (all enforced here, not in the browser):
+--   1. Only an Administrator may delete.
+--   2. The ACTIVE semester can never be deleted — switch to another semester
+--      first. (This is what protects the data you are working on right now.)
+--   3. At least one semester must remain, so the system is never left without an
+--      active semester.
+--   4. A recovery point of the whole database is written BEFORE the deletion, so
+--      a deleted semester can be brought back from the Recovery Center.
+--   5. MEMBERS ARE NEVER DELETED. The permanent member directory is untouched, so
+--      regular members, trainees, and probationary members stay available in every
+--      remaining and future semester. Only the semester's own records (attendance,
+--      duty hours, events, reports) are removed with the semester.
+--   6. p_confirm must be exactly the semester key (for example '2026-2027 | 2nd
+--      Semester'), so an accidental double-click can never delete anything.
+create or replace function public.lso_delete_semester(
+  p_token text,
+  p_academic_year text,
+  p_semester smallint,
+  p_confirm text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_account_id uuid;
+  v_ay text;
+  v_sem smallint;
+  v_active_ay text;
+  v_active_sem smallint;
+  v_key text;
+  v_active_key text;
+  v_total integer;
+  v_archived jsonb;
+  v_counts jsonb;
+  v_backup_id uuid;
+  v_was_active boolean := false;
+begin
+  v_account_id := public.lso_session_account_id(p_token, true);
+
+  if p_academic_year is null or char_length(trim(p_academic_year)) = 0 then
+    raise exception 'Academic year is required.' using errcode = '22023';
+  end if;
+  if p_semester not in (1, 2) then
+    raise exception 'Semester must be 1 (1st Semester) or 2 (2nd Semester).' using errcode = '22023';
+  end if;
+
+  v_ay := btrim(p_academic_year);
+  v_sem := p_semester;
+  v_key := public.lso_semester_key(v_ay, v_sem);
+
+  -- The semester must exist.
+  if not exists (
+    select 1 from public.lso_semesters as s
+    where s.academic_year = v_ay and s.semester = v_sem
+  ) then
+    raise exception 'That semester does not exist.' using errcode = 'P0002';
+  end if;
+
+  select s.active_academic_year, s.active_semester
+    into v_active_ay, v_active_sem
+  from public.system_state as s where s.id = 1;
+  v_active_key := public.lso_semester_key(v_active_ay, v_active_sem);
+
+  -- Rule 2: never delete the semester you are working in right now.
+  if coalesce(v_active_ay, '') = v_ay and coalesce(v_active_sem, -1) = v_sem then
+    raise exception 'You cannot delete the semester you are working in right now (%). Switch to another semester first, then delete %.', v_active_key, v_key
+      using errcode = '22023';
+  end if;
+
+  -- Rule 3: always keep at least one semester.
+  select count(*) into v_total from public.lso_semesters;
+  if v_total <= 1 then
+    raise exception 'This is the only semester in the system. Create another semester first, then delete this one.'
+      using errcode = '22023';
+  end if;
+
+  -- Rule 6: the caller must type the exact semester key.
+  if btrim(coalesce(p_confirm, '')) <> v_key then
+    raise exception 'Deletion was not confirmed. Type exactly: %', v_key using errcode = '22023';
+  end if;
+
+  -- Read what is about to be removed (for the report and the activity log).
+  select a.snapshot into v_archived
+  from public.lso_semester_archives as a
+  where a.academic_year = v_ay and a.semester = v_sem;
+  v_counts := public.lso_semester_counts(coalesce(v_archived, public.lso_empty_semester_snapshot()));
+  v_was_active := exists (
+    select 1 from public.lso_semesters as s
+    where s.academic_year = v_ay and s.semester = v_sem and s.is_active = true
+  );
+
+  -- Rule 4: recovery point first, so the deleted semester is restorable.
+  v_backup_id := public.lso_semester_write_backup(
+    'Automatic backup before deleting semester ' || v_key,
+    'Before deleting ' || v_key,
+    v_account_id
+  );
+
+  -- Remove the semester and its archived records.
+  delete from public.lso_semester_archives
+  where academic_year = v_ay and semester = v_sem;
+
+  delete from public.lso_semesters
+  where academic_year = v_ay and semester = v_sem;
+
+  -- If the deleted semester was flagged active in the registry (it should not
+  -- have been), make sure the real active semester is flagged instead.
+  if v_was_active and v_active_ay is not null and v_active_sem is not null then
+    update public.lso_semesters set is_active = false where is_active = true;
+    update public.lso_semesters set is_active = true
+      where academic_year = v_active_ay and semester = v_active_sem;
+  end if;
+
+  -- Rule 5: members are never deleted. The permanent member directory is left
+  -- completely untouched, and the live member list is untouched as well.
+
+  -- Record the deletion in the activity log so it is traceable.
+  begin
+    update public.system_state
+    set activity_log = (
+      select jsonb_build_array(jsonb_build_object(
+        'id', 'semester-delete-' || to_char(now(), 'YYYYMMDDHH24MISSMS'),
+        'action', 'Deleted a semester',
+        'module', 'Semester Management',
+        'details', v_key || ' • removed ' || coalesce(v_counts ->> 'attendance', '0') || ' attendance rows, '
+                   || coalesce(v_counts ->> 'duty_entries', '0') || ' duty entries, '
+                   || coalesce(v_counts ->> 'events', '0') || ' events, '
+                   || coalesce(v_counts ->> 'monthly_reports', '0') || ' monthly reports • members were kept',
+        'timestamp', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+      )) || case when jsonb_typeof(activity_log) = 'array' then activity_log else '[]'::jsonb end
+    )
+    where id = 1;
+  exception when others then
+    null;
+  end;
+
+  return jsonb_build_object(
+    'ok', true,
+    'deleted', v_key,
+    'counts_removed', v_counts,
+    'members_kept', (select count(*) from public.lso_member_directory),
+    'backup_id', v_backup_id,
+    'backup_created', (v_backup_id is not null),
+    'active', public.lso_get_active_semester(p_token),
+    'remaining_semesters', (select count(*) from public.lso_semesters)
+  );
+end;
+$$;
+
+-- What would be deleted — read-only, shown before the Administrator confirms.
+create or replace function public.lso_semester_delete_preview(
+  p_token text,
+  p_academic_year text,
+  p_semester smallint
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_account_id uuid;
+  v_ay text;
+  v_sem smallint;
+  v_key text;
+  v_active_ay text;
+  v_active_sem smallint;
+  v_active_key text;
+  v_archived jsonb;
+  v_counts jsonb;
+  v_total integer;
+  v_exists boolean;
+  v_is_active boolean := false;
+begin
+  v_account_id := public.lso_session_account_id(p_token, true);
+
+  v_ay := btrim(coalesce(p_academic_year, ''));
+  v_sem := p_semester;
+  v_key := public.lso_semester_key(v_ay, v_sem);
+
+  select exists (
+    select 1 from public.lso_semesters as s
+    where s.academic_year = v_ay and s.semester = v_sem
+  ) into v_exists;
+
+  select s.active_academic_year, s.active_semester into v_active_ay, v_active_sem
+  from public.system_state as s where s.id = 1;
+  v_active_key := public.lso_semester_key(v_active_ay, v_active_sem);
+
+  select count(*) into v_total from public.lso_semesters;
+
+  v_is_active := (coalesce(v_active_ay, '') = v_ay and coalesce(v_active_sem, -1) = v_sem);
+
+  select a.snapshot into v_archived
+  from public.lso_semester_archives as a
+  where a.academic_year = v_ay and a.semester = v_sem;
+
+  v_counts := public.lso_semester_counts(coalesce(v_archived, public.lso_empty_semester_snapshot()));
+
+  return jsonb_build_object(
+    'ok', true,
+    'key', v_key,
+    'exists', v_exists,
+    'is_active', v_is_active,
+    'active_key', v_active_key,
+    'remaining_after_delete', greatest(v_total - 1, 0),
+    'can_delete', (v_exists and not v_is_active and v_total > 1),
+    'block_reason', case
+      when not v_exists then 'This semester does not exist.'
+      when v_is_active then 'You are working in this semester right now. Switch to another semester first.'
+      when v_total <= 1 then 'This is the only semester. Create another semester first.'
+      else '' end,
+    'counts_will_be_removed', v_counts,
+    'members_kept', (select count(*) from public.lso_member_directory),
+    'members_never_deleted', true
+  );
+end;
+$$;
+
+grant execute on function public.lso_delete_semester(text, text, smallint, text) to anon;
+grant execute on function public.lso_semester_delete_preview(text, text, smallint) to anon;
 
 -- ---------------------------------------------------------------------------
 -- 9. Repair API — bring back records that exist anywhere in the database

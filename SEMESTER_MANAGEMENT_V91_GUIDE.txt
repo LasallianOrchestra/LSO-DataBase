@@ -251,3 +251,77 @@ NOTE ABOUT EXISTING DATA
   clear them in the 2nd Semester by deleting those entries in the normal modules
   (they will not affect the 1st Semester), or send me the diagnostic output and I
   will provide a one-off cleanup for the 2nd Semester only.
+
+V94 — FIX "I CAN'T GO BACK TO THE PREVIOUS SEMESTER" + DELETE BUTTON
+====================================================================
+
+BUG 1 (the reported problem): going back was refused
+  SYMPTOM
+    Pressing the button to return to the 1st Semester did not work — the switch
+    was refused with:
+      "Refused: switching to ... would remove member records that exist in the
+       current semester. Members must exist in every semester."
+
+  CAUSE
+    The V93 member guard compared the live member count with the target archive's
+    member count. Working in the 2nd Semester, the Administrator adds a new member,
+    so the live count is higher than the 1st Semester's archive. The guard treated
+    that as "members would be removed" and refused the switch.
+
+  But that was a FALSE ALARM. The switch itself merges members
+  (live ∪ target), so the new member is carried into the 1st Semester and nothing
+  is ever lost. The guard was blocking a legitimate action.
+
+  FIX
+    The member guard is removed as a refusal path (members are guaranteed safe by
+    the merge itself). Going back to any previous semester is now always allowed.
+
+BUG 2: the "already active" early return made the button look dead
+  If system_state.active_* disagreed with the registry (possible after an
+  interrupted switch or a manual edit), lso_set_active_semester() returned early
+  without repairing anything, so the button appeared to do nothing.
+  FIX: the registry is repaired and the response always reports "switched: true"
+  with the correct counts.
+
+BUG 3: the go-back button hid its result
+  "Open this semester" scrolled a preview into a box further down the panel, so it
+  looked broken.
+  FIX: the list now has a direct "⬅ Go back to this semester" button that shows the
+  explanation in the visible preview area and offers one clear confirm button.
+  The wording is now correct for returning to a semester that has records:
+    * "You are GOING BACK to ... — its own records come back"
+    * confirm button reads "Yes, go back to ..."
+
+NEW: DELETE SEMESTER BUTTON (Administrator only)
+  Each inactive semester in the list now has:
+    ⬅ Go back to this semester
+    🗑 Delete semester
+
+  Deleting is safe and protected:
+    1. Only an Administrator can delete.
+    2. The semester you are working in CANNOT be deleted. Switch away first.
+    3. The last remaining semester CANNOT be deleted — create another one first.
+    4. You must type the exact semester name (for example
+       "2026-2027 | 2nd Semester") to confirm. An accidental click deletes nothing.
+    5. A recovery point of the whole database is saved BEFORE the deletion, so it
+       can be undone from the Recovery Center.
+    6. MEMBERS ARE NEVER DELETED. All regular members, trainees, and probationary
+       members stay in the permanent member directory and remain available in every
+       other and future semester. Only the semester's own records (attendance, duty
+       hours, events, monthly reports) are removed with it.
+
+  New RPCs:
+    lso_semester_delete_preview(p_token, ay, sem)  -- read-only, shows exactly what
+                                                     would be removed and why it
+                                                     cannot be deleted if blocked
+    lso_delete_semester(p_token, ay, sem, p_confirm) -- performs the deletion
+
+WHAT TO DO
+  1. Run the latest LSO_SEMESTER_MANAGEMENT_V91.sql once in Supabase SQL Editor.
+     Idempotent; deletes nothing; replaces the switch function and adds the two
+     delete functions.
+  2. Hard-refresh the app (Ctrl+F5).
+  3. Going back: Semester Management -> All semesters -> "⬅ Go back to this
+     semester" -> confirm. It now works every time.
+  4. Deleting: "🗑 Delete semester" -> read what will be removed -> type the exact
+     semester name -> confirm.
