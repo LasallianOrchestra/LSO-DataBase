@@ -428,8 +428,14 @@ begin
   where id = 1;
 
   -- Mark the target as the single active semester in the registry.
+  -- (Two WHERE-guarded updates: some SQL layers reject UPDATE without WHERE.)
   update public.lso_semesters
-  set is_active = (academic_year = trim(p_academic_year) and semester = p_semester);
+  set is_active = false
+  where is_active = true;
+
+  update public.lso_semesters
+  set is_active = true
+  where academic_year = trim(p_academic_year) and semester = p_semester;
 
   return public.lso_get_active_semester(p_token);
 end;
