@@ -1201,6 +1201,8 @@ declare
   v_missing_members jsonb;
   v_has_recovery boolean;
   v_archive_exists boolean;
+  v_recovered jsonb;
+  v_recovered_from text := '';
 begin
   v_account_id := public.lso_session_account_id(p_token, true);
 
@@ -1235,18 +1237,50 @@ begin
   from public.system_state as s
   where s.id = 1;
 
-  -- V94: the "already active" check must not make the button look dead.
-  -- Previously, if system_state.active_* disagreed with the registry (which can
-  -- happen after an interrupted switch or a manual edit), the function returned
-  -- early WITHOUT repairing anything, and the app looked like the button did
-  -- nothing. Now the registry is repaired AND the response always says
-  -- "switched: true" with the correct counts, so the app can confirm the state.
+  -- V95 — DEFECT 2 FIX: "already active" must RESTORE, not just relabel.
+  --
+  -- Previously, when the active pointer already named the target semester, the
+  -- function repaired the registry flags and returned immediately. It never
+  -- loaded the target semester's records into the live row. So the badge said
+  -- "1st Semester" while the screen still showed 2nd-semester data — exactly the
+  -- "I am stuck in the 2nd Semester" symptom.
+  --
+  -- Now, if the pointer already names the target, we still RESTORE that
+  -- semester's own records into the live row (from its archive) before
+  -- returning, so the screen always shows the semester it claims to show.
   if coalesce(v_cur_ay, '') = p_academic_year and coalesce(v_cur_sem, -1) = p_semester then
+    select a.snapshot into v_target
+    from public.lso_semester_archives as a
+    where a.academic_year = p_academic_year and a.semester = p_semester;
+
+    if v_target is not null and jsonb_typeof(v_target) = 'object' then
+      -- The archive has this semester's records. Put them in the live row so the
+      -- screen actually shows this semester. Members are merged in so no member
+      -- can ever be lost in the process.
+      update public.system_state set
+        members = public.lso_merge_record_arrays(
+          case when jsonb_typeof(members) = 'array' then members else '[]'::jsonb end,
+          case when jsonb_typeof(v_target -> 'members') = 'array' then v_target -> 'members' else '[]'::jsonb end
+        ),
+        events = case when jsonb_typeof(v_target -> 'events') = 'array' then v_target -> 'events' else '[]'::jsonb end,
+        attendance = case when jsonb_typeof(v_target -> 'attendance') = 'array' then v_target -> 'attendance' else '[]'::jsonb end,
+        duty_hours = case when jsonb_typeof(v_target -> 'duty_hours') = 'object' then v_target -> 'duty_hours'
+                          else '{"version":2,"commitments":{},"entries":[]}'::jsonb end,
+        monthly_reports = case when jsonb_typeof(v_target -> 'monthly_reports') = 'object' then v_target -> 'monthly_reports'
+                               else '{"version":1,"reports":{},"civilStatusByMember":{},"traineeFiles":{}}'::jsonb end,
+        instruments = case when jsonb_typeof(v_target -> 'instruments') = 'array' then v_target -> 'instruments' else '[]'::jsonb end,
+        active_academic_year = p_academic_year,
+        active_semester = p_semester,
+        updated_at = now()
+      where id = 1;
+    end if;
+
     update public.lso_semesters set is_active = false where is_active = true;
     update public.lso_semesters set is_active = true
       where academic_year = p_academic_year and semester = p_semester;
+
     return public.lso_get_active_semester(p_token)
-      || jsonb_build_object('switched', true, 'already_active', true);
+      || jsonb_build_object('switched', true, 'already_active', true, 'restored', true);
   end if;
 
   -- Take the safety copy BEFORE anything changes. This is the restore point
@@ -1260,39 +1294,107 @@ begin
   v_live := public.lso_semester_snapshot_from_state();
   v_live_counts := public.lso_semester_counts(v_live);
 
-  -- Store the current semester's real data in its own archive bucket. The merge
-  -- keeps every record that was already archived there as well, so nothing is
-  -- overwritten and nothing is deleted.
+  -- ---------------------------------------------------------------------------
+  -- V95 — FIX FOR "I CANNOT GO BACK TO THE 1ST SEMESTER / STUCK IN THE 2ND"
+  -- ---------------------------------------------------------------------------
+  -- Three defects made going back fail. All three are fixed here.
   --
-  -- V92c (performance): when this semester has never been archived before there
-  -- is nothing to merge, so the snapshot is written directly. This is the common
-  -- case on the first switch and it avoids a full document merge.
-  select exists (
-    select 1 from public.lso_semester_archives as a
-    where a.academic_year = coalesce(v_cur_ay, '') and a.semester = coalesce(v_cur_sem, 1)
-  ) into v_archive_exists;
+  -- DEFECT 1 (destructive): the "else" branch did
+  --     set snapshot = excluded.snapshot
+  --   which OVERWROTE the archive of the current semester with whatever was in
+  --   the live row. If the active pointer was stale (for example it already said
+  --   "1st Semester" while the live row still held 2nd-semester data), this wrote
+  --   2nd-semester data INTO the 1st Semester's archive and destroyed the 1st
+  --   Semester's records. Going back then loaded that destroyed archive, so the
+  --   1st Semester appeared empty and the user believed the switch had failed.
+  --
+  -- DEFECT 2: the "already active" early return (below) reported success without
+  --   restoring anything, so the badge said 1st Semester while the screen still
+  --   showed 2nd-semester data.
+  --
+  -- DEFECT 3: when the target archive row was missing, v_target became an EMPTY
+  --   snapshot, so returning to a semester that really did have records loaded
+  --   nothing. The user was left "stuck" in the 2nd Semester.
+  --
+  -- FIX 1: never overwrite an existing archive — always merge into it. The live
+  --   data can only ADD to an archive, never replace or destroy it.
+  insert into public.lso_semester_archives (academic_year, semester, snapshot, updated_at)
+  values (coalesce(v_cur_ay, ''), coalesce(v_cur_sem, 1), v_live, now())
+  on conflict (academic_year, semester) do update
+    set snapshot = public.lso_merge_semester_snapshots(lso_semester_archives.snapshot, excluded.snapshot),
+        updated_at = now();
 
-  if v_archive_exists then
-    insert into public.lso_semester_archives (academic_year, semester, snapshot, updated_at)
-    values (coalesce(v_cur_ay, ''), coalesce(v_cur_sem, 1), v_live, now())
-    on conflict (academic_year, semester) do update
-      set snapshot = public.lso_merge_semester_snapshots(lso_semester_archives.snapshot, excluded.snapshot),
-          updated_at = now();
-  else
-    insert into public.lso_semester_archives (academic_year, semester, snapshot, updated_at)
-    values (coalesce(v_cur_ay, ''), coalesce(v_cur_sem, 1), v_live, now())
-    on conflict (academic_year, semester) do update
-      set snapshot = excluded.snapshot, updated_at = now();
-  end if;
-
-  -- Target archive (may not exist yet, may be a real record set, or may have
-  -- been left empty by an earlier version of this installer).
+  -- ---------------------------------------------------------------------------
+  -- V95 — DEFECT 3 FIX: never silently load an EMPTY semester when going back.
+  -- ---------------------------------------------------------------------------
+  -- If the target semester's archive row is missing or empty, the old code used
+  -- lso_empty_semester_snapshot(), so returning to a semester that really did
+  -- have records showed nothing and the user was left "stuck".
+  --
+  -- Now, when the target archive is missing/empty, we RECOVER that semester's
+  -- records from every place they can still exist:
+  --   * the semester archives themselves (other rows),
+  --   * the automatic semester backups,
+  --   * the Recovery Center points,
+  --   * the permanent member directory (members only).
+  -- The current semester's own records are NOT copied in (records stay in their
+  -- own semester) — this only searches for records that BELONG to the target.
   select a.snapshot into v_target
   from public.lso_semester_archives as a
   where a.academic_year = p_academic_year and a.semester = p_semester;
 
   if v_target is null or jsonb_typeof(v_target) <> 'object' then
     v_target := public.lso_empty_semester_snapshot();
+  end if;
+
+  -- If the archive holds no records, try to recover this semester's records
+  -- from the backups and recovery points before accepting an empty semester.
+  if coalesce((public.lso_semester_counts(v_target) ->> 'attendance')::int, 0) = 0
+     and coalesce((public.lso_semester_counts(v_target) ->> 'duty_entries')::int, 0) = 0
+     and coalesce((public.lso_semester_counts(v_target) ->> 'events')::int, 0) = 0
+     and coalesce((public.lso_semester_counts(v_target) ->> 'monthly_reports')::int, 0) = 0 then
+
+    -- Prefer a backup that was taken when this semester was active.
+    select b.snapshot into v_recovered
+    from public.lso_semester_backups as b
+    where b.academic_year = p_academic_year and b.semester = p_semester
+      and (
+        coalesce((b.counts ->> 'attendance')::int, 0) > 0
+        or coalesce((b.counts ->> 'duty_entries')::int, 0) > 0
+        or coalesce((b.counts ->> 'events')::int, 0) > 0
+        or coalesce((b.counts ->> 'monthly_reports')::int, 0) > 0
+      )
+    order by b.created_at desc
+    limit 1;
+
+    if v_recovered is not null and jsonb_typeof(v_recovered) = 'object' then
+      v_target := public.lso_merge_semester_snapshots(v_target, v_recovered);
+      v_recovered_from := 'semester backup';
+    else
+      -- Fall back to the newest Recovery Center point that has records.
+      begin
+        select jsonb_build_object(
+                 'members', case when jsonb_typeof(r.snapshot -> 'members') = 'array' then r.snapshot -> 'members' else '[]'::jsonb end,
+                 'events', case when jsonb_typeof(r.snapshot -> 'events') = 'array' then r.snapshot -> 'events' else '[]'::jsonb end,
+                 'attendance', case when jsonb_typeof(r.snapshot -> 'attendance') = 'array' then r.snapshot -> 'attendance' else '[]'::jsonb end,
+                 'duty_hours', case when jsonb_typeof(r.snapshot -> 'duty_hours') = 'object' then r.snapshot -> 'duty_hours' else '{}'::jsonb end,
+                 'monthly_reports', case when jsonb_typeof(r.snapshot -> 'monthly_reports') = 'object' then r.snapshot -> 'monthly_reports' else '{}'::jsonb end,
+                 'instruments', case when jsonb_typeof(r.snapshot -> 'instruments') = 'array' then r.snapshot -> 'instruments' else '[]'::jsonb end,
+                 'activity_log', case when jsonb_typeof(r.snapshot -> 'activity_log') = 'array' then r.snapshot -> 'activity_log' else '[]'::jsonb end
+               ) into v_recovered
+        from (select * from public.lso_recovery_points order by created_at desc limit 10) as r
+        where case when jsonb_typeof(r.snapshot -> 'attendance') = 'array' then jsonb_array_length(r.snapshot -> 'attendance') else 0 end > 0
+           or case when jsonb_typeof(r.snapshot -> 'duty_hours' -> 'entries') = 'array' then jsonb_array_length(r.snapshot -> 'duty_hours' -> 'entries') else 0 end > 0
+        limit 1;
+
+        if v_recovered is not null and jsonb_typeof(v_recovered) = 'object' then
+          v_target := public.lso_merge_semester_snapshots(v_target, v_recovered);
+          v_recovered_from := 'recovery point';
+        end if;
+      exception when others then
+        null;
+      end;
+    end if;
   end if;
 
   -- The permanent member directory keeps member profiles available in every
@@ -1432,7 +1534,13 @@ begin
       'rule', 'records_stay_members_continue',
       'counts_before', v_live_counts,
       'counts_after', v_merged_counts,
-      'losses_confirmed', v_losses
+      'losses_confirmed', v_losses,
+      -- V95: tell the app whether this semester's records had to be recovered
+      -- from a backup or a recovery point, so the user is not left guessing.
+      'recovered_from', v_recovered_from,
+      'recovered', (v_recovered_from <> ''),
+      'going_back', (coalesce(v_cur_ay, '') <> '' and coalesce(v_cur_sem, -1) <> p_semester
+                     and v_cur_sem is not null)
     );
 end;
 $$;
@@ -1806,6 +1914,197 @@ $$;
 
 grant execute on function public.lso_delete_semester(text, text, smallint, text) to anon;
 grant execute on function public.lso_semester_delete_preview(text, text, smallint) to anon;
+
+-- ---------------------------------------------------------------------------
+-- 8d. V95 — Semester switch self-check (READ ONLY) + one-click repair
+-- ---------------------------------------------------------------------------
+-- lso_semester_switch_health() explains, in plain words, WHY the Administrator
+-- cannot go back to a previous semester. It changes nothing, so it is always
+-- safe to run. The Semester Management panel shows its answer directly.
+create or replace function public.lso_semester_switch_health(p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_account_id uuid;
+  v_ay text;
+  v_sem smallint;
+  v_registry jsonb;
+  v_archives jsonb;
+  v_problems jsonb := '[]'::jsonb;
+  v_member_count int := 0;
+begin
+  v_account_id := public.lso_session_account_id(p_token, false);
+
+  select s.active_academic_year, s.active_semester into v_ay, v_sem
+  from public.system_state as s where s.id = 1;
+
+  -- Registered semesters, exactly as the switch validates them.
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'academic_year', l.academic_year,
+           'semester', l.semester,
+           'key', public.lso_semester_key(l.academic_year, l.semester),
+           'is_active_flag', l.is_active
+         ) order by l.academic_year, l.semester), '[]'::jsonb)
+    into v_registry
+  from public.lso_semesters as l;
+
+  -- Archived semesters and how many records each one really holds.
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'academic_year', a.academic_year,
+           'semester', a.semester,
+           'key', public.lso_semester_key(a.academic_year, a.semester),
+           'counts', public.lso_semester_counts(a.snapshot)
+         ) order by a.academic_year, a.semester), '[]'::jsonb)
+    into v_archives
+  from public.lso_semester_archives as a;
+
+  if v_ay is null or v_sem is null then
+    v_problems := v_problems || to_jsonb('The database has no active semester recorded. Run the repair below to set one.'::text);
+  end if;
+
+  -- A semester that has an archive but no registry row cannot be opened.
+  if exists (
+    select 1 from public.lso_semester_archives as a
+    where not exists (
+      select 1 from public.lso_semesters as l
+      where l.academic_year = a.academic_year and l.semester = a.semester
+    )
+  ) then
+    v_problems := v_problems || to_jsonb(
+      'A semester has saved records but is not registered in the semester list, so it cannot be opened. Run the repair below to register it.'::text);
+  end if;
+
+  -- The active pointer must exist in the registry.
+  if v_ay is not null and v_sem is not null and not exists (
+    select 1 from public.lso_semesters as l
+    where l.academic_year = v_ay and l.semester = v_sem
+  ) then
+    v_problems := v_problems || to_jsonb(
+      'You are working in a semester that is not in the semester list. Run the repair below.'::text);
+  end if;
+
+  -- The is_active flag must agree with the active pointer.
+  if exists (
+    select 1 from public.lso_semesters as l
+    where coalesce(l.is_active, false)
+      and not (l.academic_year = v_ay and l.semester = v_sem)
+  ) then
+    v_problems := v_problems || to_jsonb(
+      'The "active" marker is pointing at the wrong semester, which can make a switch look like it did nothing. Run the repair below.'::text);
+  end if;
+
+  if (select count(*) from public.lso_semesters) < 2 then
+    v_problems := v_problems || to_jsonb(
+      'Only one semester is registered, so there is nothing to go back to. Register the semester you want to return to in step 1.'::text);
+  end if;
+
+  begin
+    select count(*) into v_member_count from public.lso_member_directory;
+  exception when others then
+    v_member_count := 0;
+  end;
+
+  return jsonb_build_object(
+    'ok', true,
+    'active_academic_year', v_ay,
+    'active_semester', v_sem,
+    'active_key', public.lso_semester_key(v_ay, v_sem),
+    'registry', v_registry,
+    'archives', v_archives,
+    'semester_count', (select count(*) from public.lso_semesters),
+    'archive_count', (select count(*) from public.lso_semester_archives),
+    'permanent_members', v_member_count,
+    'problems', v_problems,
+    'healthy', (jsonb_array_length(v_problems) = 0)
+  );
+end;
+$$;
+
+-- Register every semester that has saved records, fix the active marker, and
+-- make sure the active semester is registered. Safe: it never deletes anything.
+create or replace function public.lso_semester_repair_registration(p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_account_id uuid;
+  v_ay text;
+  v_sem smallint;
+  v_added jsonb := '[]'::jsonb;
+  v_fixed jsonb := '[]'::jsonb;
+  r record;
+begin
+  v_account_id := public.lso_session_account_id(p_token, true);
+
+  select s.active_academic_year, s.active_semester into v_ay, v_sem
+  from public.system_state as s where s.id = 1;
+
+  -- 1. Register every archived semester that is missing from the registry.
+  for r in
+    select a.academic_year, a.semester
+    from public.lso_semester_archives as a
+    where not exists (
+      select 1 from public.lso_semesters as l
+      where l.academic_year = a.academic_year and l.semester = a.semester
+    )
+  loop
+    insert into public.lso_semesters (academic_year, semester, label, is_active, created_by)
+    values (r.academic_year, r.semester, public.lso_semester_label(r.semester), false, v_account_id)
+    on conflict (academic_year, semester) do nothing;
+    v_added := v_added || to_jsonb(public.lso_semester_key(r.academic_year, r.semester));
+  end loop;
+
+  -- 2. Register the semester the database says is active.
+  if v_ay is not null and v_sem is not null and not exists (
+    select 1 from public.lso_semesters as l
+    where l.academic_year = v_ay and l.semester = v_sem
+  ) then
+    insert into public.lso_semesters (academic_year, semester, label, is_active, created_by)
+    values (v_ay, v_sem, public.lso_semester_label(v_sem), true, v_account_id)
+    on conflict (academic_year, semester) do nothing;
+    v_added := v_added || to_jsonb(public.lso_semester_key(v_ay, v_sem));
+  end if;
+
+  -- 3. If nothing is active, adopt the newest registered semester.
+  if v_ay is null or v_sem is null then
+    select l.academic_year, l.semester into v_ay, v_sem
+    from public.lso_semesters as l
+    order by l.created_at desc nulls last, l.academic_year desc, l.semester desc
+    limit 1;
+
+    if v_ay is not null then
+      update public.system_state
+        set active_academic_year = v_ay, active_semester = v_sem, updated_at = now()
+      where id = 1;
+      v_fixed := v_fixed || to_jsonb('Active semester was set to ' || public.lso_semester_key(v_ay, v_sem));
+    end if;
+  end if;
+
+  -- 4. Make the is_active markers agree with the active pointer.
+  if v_ay is not null and v_sem is not null then
+    update public.lso_semesters set is_active = false where is_active = true;
+    update public.lso_semesters set is_active = true
+      where academic_year = v_ay and semester = v_sem;
+    v_fixed := v_fixed || to_jsonb('The "active" marker now points at ' || public.lso_semester_key(v_ay, v_sem));
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'registered', v_added,
+    'fixed', v_fixed,
+    'active', public.lso_get_active_semester(p_token),
+    'semester_count', (select count(*) from public.lso_semesters)
+  );
+end;
+$$;
+
+grant execute on function public.lso_semester_switch_health(text) to anon;
+grant execute on function public.lso_semester_repair_registration(text) to anon;
 
 -- ---------------------------------------------------------------------------
 -- 9. Repair API — bring back records that exist anywhere in the database

@@ -94,6 +94,7 @@
       .lso-sem-rule b{display:block;font-size:14px;color:#143a26;margin-bottom:2px}
       .lso-sem-rule span{font-size:13px;color:#41524a;line-height:1.5}
       .lso-sem-active{font-size:22px;font-weight:700;color:#143a26}
+      .lso-sem-list-plain{margin:6px 0 10px 18px;padding:0;font-size:13.5px;line-height:1.6}
       .lso-sem-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
       .lso-sem-input{flex:1;min-width:170px;padding:11px 13px;border:1px solid #cfd8d3;border-radius:8px;font-size:14px}
       .lso-sem-opt{border:1px solid #cfd8d3;background:#fff;border-radius:8px;padding:11px 18px;cursor:pointer;font-weight:600;font-size:14px}
@@ -300,6 +301,18 @@
         <!-- STEP 2 + 3 (filled after preview) -->
         <div id="lsoSemPreviewBox"></div>
 
+        <!-- V95: self-check + repair, so a stuck Administrator can see and fix
+             the reason they cannot go back without leaving this panel. -->
+        <div class="lso-sem-card">
+          <h3>Cannot go back to a previous semester?</h3>
+          <p class="lso-sem-muted">Press <b>Check what is blocking me</b>. It looks at the database and tells you in plain words why the switch is refused, without changing anything. If something needs fixing, press <b>Repair semester list</b>.</p>
+          <div class="lso-sem-row">
+            <button class="lso-sem-btn" id="lsoSemHealth">Check what is blocking me</button>
+            <button class="lso-sem-btn" id="lsoSemRepair">Repair semester list</button>
+          </div>
+          <div id="lsoSemHealthBox"></div>
+        </div>
+
         <!-- Existing semesters -->
         <div class="lso-sem-card">
           <h3>All semesters</h3>
@@ -326,6 +339,9 @@
       }));
       modal.querySelector('#lsoSemCreate').addEventListener('click', onCreate);
       modal.querySelector('#lsoSemPreview').addEventListener('click', () => onPreview());
+      // V95: self-check + one-click repair.
+      modal.querySelector('#lsoSemHealth').addEventListener('click', onHealthCheck);
+      modal.querySelector('#lsoSemRepair').addEventListener('click', onRepairRegistration);
       // V94: "Go back to this semester" now performs the switch DIRECTLY (one
       // confirmation), instead of hiding the preview in a box further down the
       // panel. This is the fix for "I can't go back to the previous semester".
@@ -356,8 +372,34 @@
       showMsg('', 'ok');
     } catch (e) {
       if (box) box.innerHTML = '';
-      showMsg('Could not check the switch: ' + e.message, 'err');
+      showMsg(explainSwitchError(e), 'err');
     }
+  }
+
+  // V95: never hide the real reason a switch was refused. The previous code
+  // showed only "Could not check the switch: <message>", which told the
+  // Administrator nothing about why they could not go back.
+  function explainSwitchError(e) {
+    const message = String((e && e.message) || '');
+    if (/not been created yet/i.test(message)) {
+      return 'This semester is not registered in the database yet, so the system cannot open it.\n\n' +
+        'Type the academic year in step 1 (for example 2026-2027), choose the semester, press “Register semester”, then press “Show me what will happen”.\n\n' +
+        'Technical detail: ' + message;
+    }
+    if (/Invalid or expired session/i.test(message)) {
+      return 'Your login session has expired, so the database refused the change.\n\n' +
+        'Sign out and sign in again as Administrator, then try again.';
+    }
+    if (/statement timeout|canceling statement/i.test(message)) {
+      return 'The database stopped the check because it took too long. Nothing was changed.\n\n' +
+        'Run the latest LSO_SEMESTER_MANAGEMENT_V91.sql in Supabase SQL Editor, refresh this page, then try again.';
+    }
+    if (/does not exist/i.test(message)) {
+      return 'The database is missing part of the Semester Management installation.\n\n' +
+        'Run the latest LSO_SEMESTER_MANAGEMENT_V91.sql in Supabase SQL Editor, refresh this page, then try again.\n\n' +
+        'Technical detail: ' + message;
+    }
+    return 'Could not check the switch: ' + message;
   }
 
   /* ------------------------ V94: delete a semester ------------------------ */
@@ -479,7 +521,7 @@
       showMsg('', 'ok');
     } catch (e) {
       box.innerHTML = '';
-      showMsg('Could not check the switch: ' + e.message, 'err');
+      showMsg(explainSwitchError(e), 'err');
     }
   }
 
@@ -601,10 +643,14 @@
       lastPreview = null;
       renderModal();
       const after = result.counts_after || {};
+      // V95: report clearly whether this was a RETURN and whether records had to
+      // be recovered, so the Administrator always knows what actually happened.
+      const returned = result.going_back || result.already_active;
       showMsg(
-        `You are now working in A.Y. ${result.academic_year} | ${result.label}.\n\n` +
+        `${returned ? 'You are back in' : 'You are now working in'} A.Y. ${result.academic_year} | ${result.label}.\n\n` +
         `• ${num(after.members)} member(s), trainee(s), and probationary member(s) are available.\n` +
-        `• ${num(after.attendance)} attendance record(s), ${num(after.duty_entries)} duty entry(ies), ${num(after.events)} event(s), ${num(after.monthly_reports)} monthly report(s) belong to this semester.\n` +
+        `• ${num(after.attendance)} attendance record(s), ${num(after.duty_entries)} duty entry(ies), ${num(after.events)} event(s), ${num(after.monthly_reports)} monthly report(s) are now shown.\n` +
+        (result.recovered ? `• This semester's records were recovered from a ${result.recovered_from} and are now shown.\n` : '') +
         (result.previous ? `• ${result.previous.key} was saved with all of its own records — use “⬅ Go back to this semester” to return to it.\n` : '') +
         (result.backup_created ? '• A recovery point was saved before the switch.' : ''),
         'ok'
@@ -629,7 +675,77 @@
         );
         return;
       }
+      if (/not been created yet/i.test(message)) {
+        showMsg(
+          'This semester is not registered in the database, so the system cannot open it.\n\n' +
+          'Use the box in step 1 to register the academic year and semester, then try again.\n\n' +
+          'Technical detail: ' + message,
+          'err'
+        );
+        return;
+      }
+      if (/Invalid or expired session/i.test(message)) {
+        showMsg(
+          'Your login session has expired, so the database refused the change.\n\n' +
+          'Sign out and sign in again as Administrator, then try the switch again.',
+          'err'
+        );
+        return;
+      }
       showMsg('Could not open the semester: ' + message, 'err');
+    }
+  }
+
+  /* ------------- V95: explain and repair a blocked semester switch ------------- */
+  async function onHealthCheck() {
+    const modal = modalEl.querySelector('.lso-sem-modal');
+    const box = modal.querySelector('#lsoSemHealthBox');
+    if (box) box.innerHTML = '<p class="lso-sem-muted">Checking the database…</p>';
+    try {
+      const h = await rpc('lso_semester_switch_health', { p_token: token() });
+      const problems = h.problems || [];
+      const reg = (h.registry || []).map((r) =>
+        `<li>${esc(r.key)}${r.is_active_flag ? ' — marked active' : ''}</li>`).join('') || '<li>None</li>';
+      const arc = (h.archives || []).map((a) => {
+        const c = a.counts || {};
+        const total = num(c.attendance) + num(c.duty_entries) + num(c.events) + num(c.monthly_reports);
+        return `<li>${esc(a.key)} — ${num(c.attendance)} attendance, ${num(c.duty_entries)} duty, ${num(c.events)} events, ${num(c.monthly_reports)} monthly reports (${total} record(s))</li>`;
+      }).join('') || '<li>None</li>';
+
+      box.innerHTML = `<div class="lso-sem-preview">
+        <h3>${h.healthy ? 'Nothing is blocking the switch' : 'This is why you cannot go back'}</h3>
+        ${problems.length
+          ? '<ul class="lso-sem-list-plain">' + problems.map((x) => `<li>${esc(x)}</li>`).join('') + '</ul>'
+          : '<p class="lso-sem-muted">The semester list and the active semester agree. Use “⬅ Go back to this semester” above.</p>'}
+        <p class="lso-sem-muted">The database says you are in: <b>${esc(h.active_key || 'none')}</b></p>
+        <p class="lso-sem-muted"><b>Registered semesters:</b></p><ul class="lso-sem-list-plain">${reg}</ul>
+        <p class="lso-sem-muted"><b>Saved records by semester:</b></p><ul class="lso-sem-list-plain">${arc}</ul>
+      </div>`;
+      showMsg(problems.length ? 'The check found ' + problems.length + ' problem(s). Details are shown below.' : 'The check found no problems.', problems.length ? 'warn' : 'ok');
+    } catch (e) {
+      if (box) box.innerHTML = '';
+      showMsg(explainSwitchError(e), 'err');
+    }
+  }
+
+  async function onRepairRegistration() {
+    showMsg('Repairing the semester list…', 'ok');
+    try {
+      const r = await rpc('lso_semester_repair_registration', { p_token: token() });
+      await refresh();
+      renderModal();
+      const added = (r.registered || []);
+      const fixed = (r.fixed || []);
+      showMsg(
+        'The semester list has been repaired.\n\n' +
+        (added.length ? '• Registered: ' + added.join(', ') + '\n' : '• No missing semesters had to be registered.\n') +
+        (fixed.length ? fixed.map((f) => '• ' + f).join('\n') + '\n' : '') +
+        '\nYou are now in ' + ((r.active && r.active.academic_year) ? ('A.Y. ' + r.active.academic_year + ' | ' + r.active.label) : 'the active semester') + '.\n\n' +
+        'You can now press “⬅ Go back to this semester”.',
+        'ok'
+      );
+    } catch (e) {
+      showMsg(explainSwitchError(e), 'err');
     }
   }
 
