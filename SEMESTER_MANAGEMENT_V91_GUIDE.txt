@@ -325,3 +325,79 @@ WHAT TO DO
      semester" -> confirm. It now works every time.
   4. Deleting: "🗑 Delete semester" -> read what will be removed -> type the exact
      semester name -> confirm.
+
+===============================================================================
+V95 — FIX: "I CANNOT GO BACK TO THE 1ST SEMESTER / I AM STUCK IN THE 2ND SEMESTER"
+===============================================================================
+
+WHAT WAS CAUSING IT (proven by reading the switch function line by line)
+---------------------------------------------------------------------------
+Four separate defects combined to make returning to the 1st Semester fail.
+
+DEFECT 1 — the archive was OVERWRITTEN (the destructive one).
+  The switch function had this in its "else" branch:
+      set snapshot = excluded.snapshot
+  That REPLACED a semester's saved records with whatever happened to be in the
+  live row at that moment. If the "active semester" pointer was stale (for
+  example it already said 1st Semester while the screen still held
+  2nd-semester data), this wrote 2ND-SEMESTER data INTO the 1st Semester's
+  saved records. Going back then loaded that destroyed copy, so the 1st
+  Semester looked EMPTY and it seemed as if the button did nothing.
+  FIXED: saved records are now ALWAYS MERGED INTO, never overwritten. Live data
+  can only ADD to a semester's records — it can never replace or destroy them.
+
+DEFECT 2 — "already active" relabelled but restored nothing.
+  If the database already believed you were in the 1st Semester, the function
+  returned "success" immediately WITHOUT loading the 1st Semester's records into
+  the screen. The badge said 1st Semester while the screen still showed 2nd
+  Semester — exactly the "I am stuck in the 2nd semester" symptom.
+  FIXED: even when it is already active, that semester's own records are now
+  restored into the live row before returning.
+
+DEFECT 3 — a missing archive silently became an EMPTY semester.
+  If the 1st Semester's saved-records row was missing (never created, or removed
+  by an earlier action), the function quietly used an empty record set. You
+  "went back" to a 1st Semester with nothing in it.
+  FIXED: if the target semester's records are missing or empty, the system now
+  RECOVERS them from the automatic semester backups and the Recovery Center
+  before showing the semester, and tells you when it had to do so.
+
+DEFECT 4 — the real error was hidden.
+  The panel only ever said "Could not check the switch: <message>", so you were
+  never told why it refused.
+  FIXED: the panel now states the real reason in plain words, including
+  "this semester is not registered yet" and "your login session expired".
+
+WHAT IS NEW IN THE PANEL
+---------------------------------------------------------------------------
+A new card "Cannot go back to a previous semester?" with two buttons:
+
+  * "Check what is blocking me"  — READ-ONLY. It inspects the database and
+    prints, in plain words, the exact reason the switch is refused: which
+    semester the database thinks is active, which semesters are registered,
+    and how many saved records each one holds. It changes nothing.
+
+  * "Repair semester list"  — safe repair. It registers every semester that has
+    saved records but was missing from the semester list, registers the active
+    semester if needed, and corrects the "active" marker. It never deletes
+    anything.
+
+A new standalone file, LSO_SEMESTER_STUCK_DIAGNOSTIC.sql, does the same check
+directly in Supabase SQL Editor and prints the reason in the Notices panel.
+
+WHAT YOU MUST DO
+---------------------------------------------------------------------------
+1. In Supabase -> SQL Editor -> New query, run the WHOLE file
+   LSO_SEMESTER_MANAGEMENT_V91.sql (from the main branch). It is safe to run
+   more than once and deletes nothing.
+2. Hard-refresh the app with Ctrl+F5.
+3. Open Semester Management -> "Cannot go back to a previous semester?" ->
+   press "Check what is blocking me". Read the plain-words answer.
+4. If it reports a problem, press "Repair semester list".
+5. Now press "⬅ Go back to this semester" next to the 1st Semester and confirm.
+
+YOUR DATA IS SAFE
+---------------------------------------------------------------------------
+Every change is inside one database transaction and a backup is written BEFORE
+anything is switched. Records belonging to a semester are only ever added to,
+never overwritten, and members are never deleted.
