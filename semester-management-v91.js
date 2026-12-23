@@ -232,14 +232,19 @@
 
     const listHtml = semList.map((s) => {
       const isActive = s.is_active;
+      const key = s.key || semesterKey(s.academic_year, s.semester);
+      const count = semList.length;
       return `<div class="lso-sem-li ${isActive ? 'active' : ''}">
         <div>
-          <strong>${esc(s.key || semesterKey(s.academic_year, s.semester))}</strong>
+          <strong>${esc(key)}</strong>
           ${isActive ? '<span class="lso-sem-tag">YOU ARE HERE</span>' : ''}
           <div>${countChips(s.counts)}</div>
         </div>
         <div class="lso-sem-row">
-          ${admin && !isActive ? `<button class="lso-sem-btn primary" data-act="goto" data-ay="${esc(s.academic_year)}" data-sem="${s.semester}">Open this semester</button>` : ''}
+          ${admin && !isActive ? `<button class="lso-sem-btn primary" data-act="goback" data-ay="${esc(s.academic_year)}" data-sem="${s.semester}">⬅ Go back to this semester</button>` : ''}
+          ${admin && !isActive && count > 1 ? `<button class="lso-sem-btn warn" data-act="delete" data-ay="${esc(s.academic_year)}" data-sem="${s.semester}" data-key="${esc(key)}">🗑 Delete semester</button>` : ''}
+          ${admin && !isActive && count <= 1 ? `<span class="lso-sem-muted">Cannot delete — this is the only semester.</span>` : ''}
+          ${admin && isActive ? `<span class="lso-sem-muted">This is the semester you are working in.</span>` : ''}
         </div>
       </div>`;
     }).join('') || '<p class="lso-sem-muted">No semesters registered yet.</p>';
@@ -298,7 +303,7 @@
         <!-- Existing semesters -->
         <div class="lso-sem-card">
           <h3>All semesters</h3>
-          <p class="lso-sem-muted">Press “Open this semester” to go back to a previous semester. Its own records come back exactly as you left them.</p>
+          <p class="lso-sem-muted"><b>⬅ Go back to this semester</b> returns to a previous semester — its own records come back exactly as you left them.<br><b>🗑 Delete semester</b> removes a semester you created by mistake. Your members are never deleted, and the semester you are working in cannot be deleted.</p>
           <div class="lso-sem-list">${listHtml}</div>
         </div>
         ` : `
@@ -321,9 +326,103 @@
       }));
       modal.querySelector('#lsoSemCreate').addEventListener('click', onCreate);
       modal.querySelector('#lsoSemPreview').addEventListener('click', () => onPreview());
-      modal.querySelectorAll('[data-act="goto"]').forEach((b) => b.addEventListener('click', () => {
-        onPreview(b.getAttribute('data-ay'), Number(b.getAttribute('data-sem')));
+      // V94: "Go back to this semester" now performs the switch DIRECTLY (one
+      // confirmation), instead of hiding the preview in a box further down the
+      // panel. This is the fix for "I can't go back to the previous semester".
+      modal.querySelectorAll('[data-act="goback"]').forEach((b) => b.addEventListener('click', () => {
+        onGoBack(b.getAttribute('data-ay'), Number(b.getAttribute('data-sem')));
       }));
+      // V94: delete a semester the Administrator created.
+      modal.querySelectorAll('[data-act="delete"]').forEach((b) => b.addEventListener('click', () => {
+        onDeleteSemester(b.getAttribute('data-ay'), Number(b.getAttribute('data-sem')), b.getAttribute('data-key'));
+      }));
+    }
+  }
+
+  /* ------------------- V94: go back to a previous semester --------------- */
+  async function onGoBack(ay, sem) {
+    const modal = modalEl.querySelector('.lso-sem-modal');
+    if (!ay || ![1, 2].includes(Number(sem))) { showMsg('Please choose a valid semester.', 'err'); return; }
+
+    // Show what will happen first, then confirm — no hidden box, no dead button.
+    const box = modal.querySelector('#lsoSemPreviewBox');
+    if (box) box.innerHTML = '<div class="lso-sem-preview"><h3>Checking what will happen…</h3></div>';
+    try {
+      const p = await rpc('lso_semester_switch_preview', {
+        p_token: token(), p_academic_year: ay, p_semester: Number(sem)
+      });
+      lastPreview = { ay, sem: Number(sem), data: p };
+      renderPreview(p);
+      showMsg('', 'ok');
+    } catch (e) {
+      if (box) box.innerHTML = '';
+      showMsg('Could not check the switch: ' + e.message, 'err');
+    }
+  }
+
+  /* ------------------------ V94: delete a semester ------------------------ */
+  async function onDeleteSemester(ay, sem, key) {
+    const label = key || semesterKey(ay, sem);
+    showMsg('Checking what would be deleted…', 'ok');
+    try {
+      const p = await rpc('lso_semester_delete_preview', {
+        p_token: token(), p_academic_year: ay, p_semester: Number(sem)
+      });
+      if (!p.can_delete) {
+        showMsg('This semester cannot be deleted.\n\n' + (p.block_reason || ''), 'err');
+        return;
+      }
+      const c = p.counts_will_be_removed || {};
+      const removed = [
+        num(c.events) ? `${num(c.events)} event(s)` : '',
+        num(c.attendance) ? `${num(c.attendance)} attendance record(s)` : '',
+        num(c.duty_entries) ? `${num(c.duty_entries)} duty entry(ies)` : '',
+        num(c.monthly_reports) ? `${num(c.monthly_reports)} monthly report(s)` : ''
+      ].filter(Boolean).join(', ');
+
+      const typed = window.prompt(
+        `DELETE ${label}\n\n` +
+        'This will permanently remove this semester and its own records:\n' +
+        (removed ? `   ${removed}\n\n` : '   (it has no records)\n\n') +
+        `MEMBERS ARE NOT DELETED. All ${num(p.members_kept)} member(s), trainee(s), and probationary member(s) stay available.\n\n` +
+        'A recovery point of the whole database is saved first, so this can be undone from the Recovery Center.\n\n' +
+        `To confirm, type the semester name exactly:\n${label}`,
+        ''
+      );
+      if (typed === null) { showMsg('Cancelled. Nothing was deleted.', 'warn'); return; }
+      if (typed.trim() !== label) {
+        showMsg(`Cancelled. You typed "${typed}" but the exact name is "${label}". Nothing was deleted.`, 'err');
+        return;
+      }
+
+      showMsg('Deleting the semester…', 'ok');
+      const res = await rpc('lso_delete_semester', {
+        p_token: token(), p_academic_year: ay, p_semester: Number(sem), p_confirm: typed.trim()
+      });
+      await refresh();
+      renderModal();
+      showMsg(
+        `Deleted ${res.deleted}.\n\n` +
+        `• Removed records: ${num(res.counts_removed && res.counts_removed.attendance)} attendance, ` +
+        `${num(res.counts_removed && res.counts_removed.duty_entries)} duty entries, ` +
+        `${num(res.counts_removed && res.counts_removed.events)} events, ` +
+        `${num(res.counts_removed && res.counts_removed.monthly_reports)} monthly reports.\n` +
+        `• Members kept: ${num(res.members_kept)} — no member, trainee, or probationary member was deleted.\n` +
+        `• Semesters remaining: ${num(res.remaining_semesters)}.\n` +
+        (res.backup_created ? '• A recovery point was saved before the deletion.' : ''),
+        'ok'
+      );
+    } catch (e) {
+      const message = String(e.message || '');
+      if (/working in this semester/i.test(message)) {
+        showMsg(
+          'You cannot delete the semester you are working in right now.\n\n' +
+          'First press "⬅ Go back to this semester" on another semester, then delete this one.',
+          'err'
+        );
+        return;
+      }
+      showMsg('Could not delete the semester: ' + message, 'err');
     }
   }
 
@@ -398,10 +497,16 @@
     if (same) {
       box.innerHTML = `<div class="lso-sem-preview">
         <h3>You are already in ${esc(p.target.key)}</h3>
-        <p class="lso-sem-muted">Nothing needs to change. Choose a different academic year or semester above.</p>
+        <p class="lso-sem-muted">Nothing needs to change — you are already working in this semester. Choose a different academic year or semester above.</p>
       </div>`;
       return;
     }
+
+    // V94: describe the action correctly. Going BACK to a semester that already
+    // has records is a "return", not a "start empty", and the confirm button says
+    // so. This removes the confusion that made the previous semester look broken.
+    const goingBack = freshTotal > 0;
+    const actionWord = goingBack ? 'Go back to' : 'Open';
 
     const stayBits = [
       [stay.events, 'event'], [stay.attendance, 'attendance record'],
@@ -423,11 +528,13 @@
         </div>
 
         <div class="lso-sem-line">
-          <div class="ic">🆕</div>
+          <div class="ic">${goingBack ? '📂' : '🆕'}</div>
           <div>
-            <b>${esc(p.target.key)} starts ${freshTotal > 0 ? 'with its own saved records' : 'empty — ready for new information'}</b>
+            <b>${goingBack
+              ? `You are GOING BACK to ${esc(p.target.key)} — its own records come back`
+              : `${esc(p.target.key)} starts empty — ready for new information`}</b>
             <span>${freshTotal > 0
-              ? `This semester already has <span class="lso-sem-zero">${plural(num(fresh.events), 'event', 'events')}, ${plural(num(fresh.attendance), 'attendance record', 'attendance records')}, ${plural(num(fresh.duty_entries), 'duty entry', 'duty entries')}, ${plural(num(fresh.monthly_reports), 'monthly report', 'monthly reports')}</span>. Only its own records will be shown — nothing from ${esc(p.current.key)} is added.`
+              ? `This semester already has <span class="lso-sem-zero">${plural(num(fresh.events), 'event', 'events')}, ${plural(num(fresh.attendance), 'attendance record', 'attendance records')}, ${plural(num(fresh.duty_entries), 'duty entry', 'duty entries')}, ${plural(num(fresh.monthly_reports), 'monthly report', 'monthly reports')}</span> saved in it. Those exact records will be shown again — nothing from ${esc(p.current.key)} is added.`
               : `<span class="lso-sem-zero">0 records</span> at the start. You fill in the attendance, duty hours, events, and reports for ${esc(p.target.key)} as the semester goes. Nothing is copied from ${esc(p.current.key)}.`}</span>
           </div>
         </div>
@@ -449,7 +556,7 @@
         </div>
 
         <div class="lso-sem-row" style="margin-top:14px">
-          <button class="lso-sem-btn primary" id="lsoSemConfirm">Yes, open ${esc(p.target.key)}</button>
+          <button class="lso-sem-btn primary" id="lsoSemConfirm">${goingBack ? `Yes, go back to ${esc(p.target.key)}` : `Yes, open ${esc(p.target.key)}`}</button>
           <button class="lso-sem-btn ghost" id="lsoSemCancel">Cancel — stay in ${esc(p.current.key)}</button>
         </div>
       </div>
@@ -466,11 +573,19 @@
 
   /* --------------------- Step 3: perform the switch --------------------- */
   async function onSwitch(ay, sem) {
+    const targetKey = semesterKey(ay, sem);
+    const curKey = activeSemester ? (activeSemester.key || semesterKey(activeSemester.academic_year, activeSemester.semester)) : '';
+    const goingBack = lastPreview && lastPreview.data && lastPreview.data.target &&
+      (num(lastPreview.data.records_in_new_semester.attendance) + num(lastPreview.data.records_in_new_semester.duty_entries) +
+       num(lastPreview.data.records_in_new_semester.events) + num(lastPreview.data.records_in_new_semester.monthly_reports)) > 0;
+
     const proceed = window.confirm(
-      `Open A.Y. ${ay} | ${semesterLabel(sem)}?\n\n` +
-      '• Your current semester keeps its own records.\n' +
-      '• The new semester starts with its own records (empty if it is new).\n' +
-      '• All members, trainees, and probationary members continue into the new semester.\n' +
+      `${goingBack ? 'Go back to' : 'Open'} ${targetKey}?\n\n` +
+      `• ${curKey} keeps its own records — they are not deleted and not copied.\n` +
+      (goingBack
+        ? `• ${targetKey} will show its own saved records again.\n`
+        : `• ${targetKey} starts with its own records (empty if it is new).\n`) +
+      '• All members, trainees, and probationary members continue into this semester.\n' +
       '• A safety copy of the current semester is saved first.'
     );
     if (!proceed) return;
@@ -490,7 +605,7 @@
         `You are now working in A.Y. ${result.academic_year} | ${result.label}.\n\n` +
         `• ${num(after.members)} member(s), trainee(s), and probationary member(s) are available.\n` +
         `• ${num(after.attendance)} attendance record(s), ${num(after.duty_entries)} duty entry(ies), ${num(after.events)} event(s), ${num(after.monthly_reports)} monthly report(s) belong to this semester.\n` +
-        `• A.Y. ${result.previous ? result.previous.key : ''} was saved with all of its own records — open it again any time.\n` +
+        (result.previous ? `• ${result.previous.key} was saved with all of its own records — use “⬅ Go back to this semester” to return to it.\n` : '') +
         (result.backup_created ? '• A recovery point was saved before the switch.' : ''),
         'ok'
       );
