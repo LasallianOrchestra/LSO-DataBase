@@ -856,3 +856,73 @@ YOUR DATA IS SAFE
 No existing record was modified by either fix. The permission change only adds a
 check. The SQL file only replaces three functions and contains no statement that
 reads or writes your stored data.
+
+===============================================================================
+V100 — NEW "Cancel" BUTTON IN DUTY REQUEST STATUS
+===============================================================================
+WHAT YOU ASKED FOR
+  An action button "Cancel" in Duty Request Status for Trainee and Probationary
+  members. Pressing it cancels their Duty Hours request, removes it from the
+  Administrator's end, and it is not recorded in the ledger.
+
+WHAT WAS BUILT
+  * A "Cancel" button now appears on each request in "Duty Request Status"
+    (Duty Hours -> Duty Hours Self-Service -> Duty Request Status).
+  * It asks for confirmation, then cancels the request.
+  * The request disappears from the Administrator's "Separate Punch Approval
+    Queue" immediately, and is never recorded in the Duty Hours ledger — the
+    ledger only ever counts requests an Administrator has approved.
+
+WHEN THE BUTTON APPEARS — AND WHEN IT REFUSES
+  This is the part that protects your existing records.
+
+  1. Request just submitted, still waiting for the Administrator
+        -> "Cancel" is shown. Cancelling removes the whole request.
+  2. The Administrator has ALREADY APPROVED it
+        -> no Cancel button. Instead:
+           "This request has already been approved, so it cannot be cancelled
+            here. Ask the Administrator if it needs to be corrected."
+        Approved duty time is real recorded data, so it can never be removed
+        from this screen.
+  3. Time In approved, but a Time Out request is still pending
+        -> "Cancel Time Out request" is shown. It withdraws ONLY the pending
+           Time Out. The approved Time In is kept and untouched.
+  4. Fully approved and already credited in the ledger
+        -> no Cancel button, same explanation as (2).
+
+  PROVEN BY TEST, all four situations, plus the queue and ledger check:
+      before cancel -> admin queue: 1 request | ledger credited: 0 minutes
+      after  cancel -> admin queue: 0 requests | ledger credited: 0 minutes
+
+SAFETY RULES — ENFORCED IN THE DATABASE, NOT ONLY IN THE BROWSER
+  1. Only a Trainee/Probationary account may use it.
+  2. The request MUST belong to that account's own linked member record.
+     Nobody can ever cancel another person's request.
+  3. A request the Administrator has already approved is REFUSED.
+  4. A request that already carries credited minutes is REFUSED.
+  5. Every cancellation is written to the activity log, so you can still see
+     who cancelled what and when. Only the request itself is removed.
+
+WHAT YOU MUST DO
+-------------------------------------------------------------------------------
+1. Merge the pull request.
+2. In Supabase -> SQL Editor -> New query, run the whole file
+   LSO_DUTY_CANCEL_REQUEST_V100.sql and wait for "Success".
+   It finishes by listing two functions:
+        lso_cancel_duty_request, lso_duty_cancel_preview
+3. Hard-refresh the app with Ctrl+F5.
+4. TEST IT: sign in as a Trainee/Probationary account, press "Submit Time In",
+   then find the request under "Duty Request Status" and press "Cancel".
+   - The request should vanish from their list.
+   - On your Administrator account, the "Separate Punch Approval Queue" should
+     no longer show it.
+   - Their ledger should show no credited time for it.
+
+YOUR DATA IS SAFE
+-------------------------------------------------------------------------------
+The SQL file contains NO insert, NO update and NO delete against your stored
+data — verified by parsing it: 0 data-modifying statements. It only creates two
+new functions. Not one existing member, account, attendance record, duty entry,
+report, setting or log line is read, changed, moved or removed when you run it.
+The Cancel button itself can only remove a member's OWN request that no
+Administrator has approved and that carries no credited time.
