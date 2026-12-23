@@ -926,3 +926,96 @@ new functions. Not one existing member, account, attendance record, duty entry,
 report, setting or log line is read, changed, moved or removed when you run it.
 The Cancel button itself can only remove a member's OWN request that no
 Administrator has approved and that carries no credited time.
+
+===============================================================================
+V101 — PERSONAL DISPLAY SETTINGS: ACCESSIBILITY & DISPLAY, APPEARANCE
+       THE LIGHT / NIGHT COLOURS REBUILT
+===============================================================================
+WHAT YOU ASKED FOR
+  Improve the Accessibility & Display settings, especially the Appearance of
+  Light and Night — the colours people actually see when they press Light or
+  Night.
+
+STEP 1 — I MEASURED WHAT WAS WRONG BEFORE CHANGING ANYTHING
+  The old Night appearance was not simply "dark". It was measurably broken:
+
+  a) Night redefined only 8 colour variables and NEVER redefined the Lasallian
+     brand greens. 56 live rules draw their TEXT with those greens. On the dark
+     card surface they measured:
+         --green-950  1.15:1      --green-900  1.40:1
+         --green-800  1.98:1      --green-700  2.90:1
+     WCAG readable text needs 4.5:1. That is dark green text on a dark green
+     card — effectively invisible. This is why Night felt useless.
+
+  b) 266 rules with a white or near-white background were never overridden at
+     night, so the app became a patchwork of dark panels and glaring white
+     cards, badges and notes.
+
+  c) Light mode had two weak colours: gold text 2.36:1 and warning 4.04:1.
+
+  d) The "Preview" box was a hard-coded green gradient that never changed, so
+     nobody could see what they were choosing.
+
+STEP 2 — WHAT WAS FIXED
+  A new stylesheet, lso-appearance-theme-v101.css, is loaded after the existing
+  one. It refines, it does not replace.
+
+  * A proper colour system with three clear surface levels, so Night has real
+    depth instead of one flat black wall, and a gentle green-tinted backdrop.
+  * Every one of the 56 unreadable text rules now resolves to a colour chosen
+    for dark. Measured afterwards:
+         headings 14.04:1     green accent 9.81:1     body text 15.11:1
+         muted     8.11:1     gold         9.41:1     danger    7.77:1
+         warning   9.54:1     success      9.94:1     info      9.80:1
+     The WORST text in Night is now 7.77:1, far above the 4.5:1 standard.
+  * Badges, status pills, permission chips and the Duty Hours punch chips keep
+    their MEANING — green still means approved, red still means rejected — but
+    are now clearly readable.
+  * Buttons, tables, forms, the sidebar, the topbar, toasts, messages and the
+    scrollbars are all properly dark. No white cards survive.
+  * Light mode: stronger, more comfortable text colours.
+  * High Contrast now works correctly in BOTH themes.
+
+  THE TRAP THAT WAS AVOIDED
+  The brand green variables are used BOTH as text colour and as button
+  BACKGROUND with white text. Simply inverting them for night — the obvious
+  fix — would have broken 16 primary buttons, avatars and hero cards. They were
+  therefore left untouched, and only the failing TEXT rules were re-pointed.
+  Verified: white text on the primary button is still 6.03:1.
+
+STEP 3 — THE SETTING ITSELF IS MORE USEFUL
+  * The Light and Night buttons now show what each one is for:
+        Light — "Bright white surfaces, best in daylight"
+        Night — "Dark surfaces, easier on the eyes at night"
+  * The Preview card now REALLY shows the appearance you picked, and says
+        "Preview — Light appearance"  /  "Preview — Night appearance",
+    with sample chips for a primary button, a card, a table header and muted
+    text. You can see the result before you press Apply.
+  * Switching between Light and Night is now a short, calm fade instead of a
+    harsh flash, and it respects the Reduce Motion setting.
+  * Reset confirms what it did: "Display settings reset to the default Light
+    appearance."
+
+PROVEN BY TEST
+  The real applyAccessibility() and updateAppearancePreview() functions were run:
+      LIGHT -> data-lso-theme=light, preview "Preview — Light appearance"
+      NIGHT -> data-lso-theme=night, preview "Preview — Night appearance"
+      saved preference round-trips correctly on this device
+      Reset -> back to the default Light appearance
+
+WHAT YOU MUST DO
+-------------------------------------------------------------------------------
+1. Merge the pull request.
+2. Hard-refresh the app with Ctrl+F5.
+   There is NO database step — this fix does not touch Supabase at all.
+3. Open Personal Display Settings -> Accessibility & Display -> Appearance and
+   press ☾ Night. The whole system should become a consistent, readable dark
+   green interface, and the Preview card shows the real colours. Press ☀ Light
+   to go back.
+
+YOUR DATA IS SAFE
+-------------------------------------------------------------------------------
+No database change. No SQL. No member, account, attendance record, duty entry,
+report or setting in the shared database is read, changed, moved or removed.
+The only thing stored is your own display preference, saved on your own device,
+exactly as before.

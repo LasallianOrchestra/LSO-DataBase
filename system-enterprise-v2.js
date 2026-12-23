@@ -130,13 +130,34 @@
   function loadAccessibility() {
     try { return { ...defaultAccessibility, ...JSON.parse(localStorage.getItem(ACCESSIBILITY_KEY) || '{}') }; } catch { return { ...defaultAccessibility }; }
   }
+  // V101 — Appearance: the preview card now reports the real, current theme and
+  // switching between Light and Night is a short calm fade instead of a jarring
+  // flash. Nothing stored by the user is changed except their own display choice.
+  function updateAppearancePreview(theme) {
+    const night = theme === 'night';
+    const eyebrow = el('accessibilityPreviewEyebrow');
+    const note = el('accessibilityPreviewNote');
+    if (eyebrow) eyebrow.textContent = night ? 'Preview — Night appearance' : 'Preview — Light appearance';
+    if (note) {
+      note.textContent = night
+        ? 'Dark green surfaces with light text, easier on your eyes in the dark. Settings are saved only on this device.'
+        : 'Bright white surfaces with dark green text, best in daylight. Settings are saved only on this device.';
+    }
+  }
+
   function applyAccessibility(prefs = loadAccessibility()) {
     const root = document.documentElement;
     const theme = prefs.theme === 'night' ? 'night' : 'light';
+    const themeChanged = root.dataset.lsoTheme && root.dataset.lsoTheme !== theme;
+    if (themeChanged) {
+      root.classList.add('lso-theme-switching');
+      window.clearTimeout(window.__lsoThemeSwitchTimer);
+      window.__lsoThemeSwitchTimer = window.setTimeout(() => root.classList.remove('lso-theme-switching'), 320);
+    }
     root.dataset.lsoTheme = theme;
     root.style.colorScheme = theme === 'night' ? 'dark' : 'light';
     const themeMeta = document.querySelector('meta[name="theme-color"]');
-    if (themeMeta) themeMeta.setAttribute('content', theme === 'night' ? '#091712' : '#0B3D2E');
+    if (themeMeta) themeMeta.setAttribute('content', theme === 'night' ? '#0a1512' : '#0B3D2E');
     root.dataset.lsoTextSize = prefs.textSize;
     root.dataset.lsoDensity = prefs.density;
     root.dataset.lsoTableMode = prefs.tables;
@@ -149,6 +170,7 @@
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', String(active));
     });
+    updateAppearancePreview(theme);
     return { ...prefs, theme };
   }
   function populateAccessibility() {
@@ -172,7 +194,13 @@
     };
     localStorage.setItem(ACCESSIBILITY_KEY, JSON.stringify(prefs)); applyAccessibility(prefs); closeAccessibility(); toast('Accessibility and display settings applied.');
   }
-  function resetAccessibility() { localStorage.removeItem(ACCESSIBILITY_KEY); applyAccessibility(defaultAccessibility); populateAccessibility(); }
+  function resetAccessibility() {
+    localStorage.removeItem(ACCESSIBILITY_KEY);
+    applyAccessibility(defaultAccessibility);
+    populateAccessibility();
+    updateAppearancePreview(defaultAccessibility.theme);
+    toast('Display settings reset to the default Light appearance.');
+  }
 
   // ---------------------------------------------------------------------------
   // System Administration and diagnostics
