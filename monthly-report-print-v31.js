@@ -22,6 +22,11 @@
   // into the report data).
   let archiveCalendarMonth = '';      // 'YYYY-MM' shown in the calendar
   let archiveSelectedDate = '';       // 'YYYY-MM-DD' the user clicked
+  // V111 — TRUE when the Administrator picked the month themselves (arrows,
+  // month/year pickers, "This month"). The calendar must then show exactly
+  // that month even if it holds no archived report. Without this flag every
+  // empty month bounced straight back, which froze the calendar in place.
+  let archiveMonthUserChosen = false;
   let archiveSelectedId = '';         // archive entry currently opened
   // V110 — SAVE DRAFT must never wipe what the user typed. These track which of
   // the setup fields the user actually edited themselves, so an input that was
@@ -648,6 +653,40 @@
         <td><button class="monthly-row-delete" data-monthly-write data-monthly-delete-ojt="${safeText(row.id)}" type="button" aria-label="Delete OJT row">×</button></td>
       </tr>`;
     }).join('') : '<tr><td colspan="5" class="monthly-empty-row">No OJT records entered.</td></tr>';
+  }
+
+  // V111 — Table 5 "Original Entry Date" Add to All.
+  // The date typed in the box is copied into every BLANK Original Entry Date in
+  // this report. A date already entered on a row is never replaced, and every row
+  // can still be corrected by hand afterwards and saved with its own date.
+  function fillBlankEntryDates() {
+    if (!canModify()) return toast('Administrator or Membership access is required to update the Original Entry Date.', true);
+    const box = el('monthlyEntryDateFillValue');
+    const value = String(box?.value || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      toast('Choose an Original Entry Date first, then select Add to All.', true);
+      box?.focus();
+      return;
+    }
+    const rows = traineeRows();
+    if (!rows.length) {
+      toast('There are no Table 5 records yet. Use Sync Current Roster or + Add Record first.', true);
+      return;
+    }
+    let updated = 0;
+    let kept = 0;
+    rows.forEach((row) => {
+      if (String(row.date || '').trim()) { kept += 1; return; }   // never overwrite a date already entered
+      row.date = value;
+      updated += 1;
+    });
+    saveState({ quiet: true });
+    renderTraineeFile();
+    if (!updated) {
+      toast(`Nothing was blank — ${kept} record${kept === 1 ? ' already has' : 's already have'} an Original Entry Date. Existing dates were not changed.`);
+      return;
+    }
+    toast(`${updated} blank Original Entry Date${updated === 1 ? '' : 's'} set to ${dateLabel(value, { short: true })}. You can still correct any row by hand.`);
   }
 
   function renderTraineeFile() {
@@ -1663,17 +1702,20 @@
 
   function renderArchiveCalendar(entries) {
     let monthKey = archiveMonthOfCurrentSelection(entries);
-    // V110 — if what is on screen holds nothing for the month being shown (for
-    // example right after a search or a filter), move the calendar to the month
-    // of the newest matching record, so the result is actually visible.
-    const byDayCheck = archiveEventsByDay(entries);
-    const hasInMonth = [...byDayCheck.keys()].some((day) => day.startsWith(`${monthKey}-`));
-    if (!hasInMonth && entries.length) {
-      const first = entries[0];
-      const times = archiveEventTimes(first);
-      const anchor = times.finalizedAt || times.downloadedAt || first.generatedAt || '';
-      const day = archiveDayKey(anchor);
-      if (day) { monthKey = day.slice(0, 7); archiveSelectedDate = ''; }
+    // V111 — FIXED FROZEN CALENDAR. The month is only moved automatically when
+    // the Administrator has NOT chosen one themselves (for instance right after
+    // typing in the archive search box). Clicking the arrows or the month/year
+    // pickers now always lands on exactly the month asked for, empty or not.
+    if (!archiveMonthUserChosen) {
+      const byDayCheck = archiveEventsByDay(entries);
+      const hasInMonth = [...byDayCheck.keys()].some((day) => day.startsWith(`${monthKey}-`));
+      if (!hasInMonth && entries.length) {
+        const first = entries[0];
+        const times = archiveEventTimes(first);
+        const anchor = times.finalizedAt || times.downloadedAt || first.generatedAt || '';
+        const day = archiveDayKey(anchor);
+        if (day) { monthKey = day.slice(0, 7); archiveSelectedDate = ''; }
+      }
     }
     archiveCalendarMonth = monthKey;
     const [year, month] = monthKey.split('-').map(Number);
@@ -1714,23 +1756,57 @@
     const selectedItems = archiveSelectedDate ? (byDay.get(archiveSelectedDate) || []) : [];
     const detail = renderArchiveDayDetail(archiveSelectedDate, selectedItems);
 
+    // V111 — month and year pickers, so any month can be reached at once.
+    // Months that actually hold an archived report are marked with a dot.
+    const monthsWithRecords = new Set([...byDay.keys()].map((day) => day.slice(0, 7)));
+    const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const monthOptions = monthNames.map((name, index) => {
+      const value = pad2(index + 1);
+      const has = monthsWithRecords.has(`${year}-${value}`);
+      return `<option value="${value}" ${Number(month) === index + 1 ? 'selected' : ''}>${safeText(name)}${has ? ' •' : ''}</option>`;
+    }).join('');
+    const yearsWithRecords = [...monthsWithRecords].map((key) => Number(key.slice(0, 4)));
+    const thisYear = Number(String(today()).slice(0, 4));
+    const firstYear = Math.min(year, thisYear, ...(yearsWithRecords.length ? yearsWithRecords : [year])) - 2;
+    const lastYear = Math.max(year, thisYear, ...(yearsWithRecords.length ? yearsWithRecords : [year])) + 2;
+    let yearOptions = '';
+    for (let y = firstYear; y <= lastYear; y += 1) {
+      yearOptions += `<option value="${y}" ${y === year ? 'selected' : ''}>${y}</option>`;
+    }
+    const monthRecordCount = entries.filter((entry) => {
+      const times = archiveEventTimes(entry);
+      return [times.finalizedAt, times.downloadedAt, entry.generatedAt]
+        .some((value) => archiveDayKey(value).startsWith(`${monthKey}-`));
+    }).length;
+    const monthSummary = monthRecordCount
+      ? `${monthRecordCount} archived report${monthRecordCount === 1 ? '' : 's'} in ${monthLabel(monthKey)}`
+      : `No archived report in ${monthLabel(monthKey)}`;
+
     return `<div class="monthly-archive-calendar">
       <div class="monthly-archive-cal-head">
         <div class="monthly-archive-cal-nav">
           <button class="button button-secondary monthly-archive-cal-btn" type="button" data-monthly-archive-month-step="-1" aria-label="Previous month">‹</button>
-          <strong>${safeText(monthLabel(monthKey))}</strong>
+          <label class="monthly-archive-cal-picker"><span class="hidden">Month</span>
+            <select data-monthly-archive-month-pick aria-label="Choose month">${monthOptions}</select>
+          </label>
+          <label class="monthly-archive-cal-picker"><span class="hidden">Year</span>
+            <select data-monthly-archive-year-pick aria-label="Choose year">${yearOptions}</select>
+          </label>
           <button class="button button-secondary monthly-archive-cal-btn" type="button" data-monthly-archive-month-step="1" aria-label="Next month">›</button>
+          <button class="button button-secondary monthly-archive-cal-btn" type="button" data-monthly-archive-month-today="1">This month</button>
         </div>
         <div class="monthly-archive-cal-legend">
           <span><i class="monthly-archive-dot is-finalized"></i>Finalize Report</span>
           <span><i class="monthly-archive-dot is-downloaded"></i>Download Monthly Report PDF</span>
-          <button class="button button-secondary monthly-archive-cal-btn" type="button" data-monthly-archive-month-today="1">This month</button>
         </div>
       </div>
+      <p class="monthly-archive-cal-summary">${safeText(monthSummary)}</p>
       <div class="monthly-archive-cal-grid">
         ${weekdayNames.map((name) => `<div class="monthly-archive-cal-weekday">${name}</div>`).join('')}
         ${cells.join('')}
       </div>
+      ${monthRecordCount ? '' : `<p class="monthly-archive-cal-empty">Nothing was finalized or downloaded in ${safeText(monthLabel(monthKey))}. Use the arrows or the month and year lists above to move to another month.</p>`}
       ${detail}
     </div>`;
   }
@@ -1990,8 +2066,9 @@ Continue deleting ${monthLabel(entry.month)}?`)) return;
     el('monthlyReportSaveButton')?.addEventListener('click', () => { updateReportFromFields(); saveState(); });
     el('monthlyReportPreviewButton')?.addEventListener('click', previewPdf);
     el('monthlyReportDownloadButton')?.addEventListener('click', downloadPdf);
-    el('monthlyArchiveSearch')?.addEventListener('input', renderArchive);
-    el('monthlyArchiveStatusFilter')?.addEventListener('change', renderArchive);
+    // V111 — searching or filtering may jump the calendar to the month it found.
+    el('monthlyArchiveSearch')?.addEventListener('input', () => { archiveMonthUserChosen = false; archiveSelectedDate = ''; renderArchive(); });
+    el('monthlyArchiveStatusFilter')?.addEventListener('change', () => { archiveMonthUserChosen = false; archiveSelectedDate = ''; renderArchive(); });
     el('monthlyManpowerSearch')?.addEventListener('input', renderManpowerRoster);
     el('monthlyFillBlankSingle')?.addEventListener('click', fillBlankCivilAsSingle);
     el('monthlyCivilFillAll')?.addEventListener('click', fillBlankCivilWithValue);
@@ -2000,6 +2077,8 @@ Continue deleting ${monthLabel(entry.month)}?`)) return;
     el('monthlyAddLoa')?.addEventListener('click', () => addRow('loa'));
     el('monthlyAddOjt')?.addEventListener('click', () => addRow('ojt'));
     el('monthlySyncTrainees')?.addEventListener('click', syncCurrentTrainees);
+    // V111 — Original Entry Date "Add to All" for Table 5.
+    el('monthlyEntryDateFillAll')?.addEventListener('click', fillBlankEntryDates);
     el('monthlyAddTrainee')?.addEventListener('click', () => addRow('trainee'));
     el('monthlyAddQuitted')?.addEventListener('click', () => addRow('quitted'));
     el('monthlyAddRemaining')?.addEventListener('click', () => addRow('remaining'));
@@ -2022,6 +2101,28 @@ Continue deleting ${monthLabel(entry.month)}?`)) return;
     });
     document.addEventListener('input', (event) => updateDynamicRow(event.target, 'input'));
 
+    // V111 — month and year pickers in the Report Archive calendar.
+    document.addEventListener('change', (event) => {
+      const picker = event.target;
+      if (!picker.matches?.('[data-monthly-archive-month-pick], [data-monthly-archive-year-pick]')) return;
+      const shown = archiveMonthOfCurrentSelection(archiveEntries()).split('-');
+      const pad2 = (n) => String(n).padStart(2, '0');
+      // V111 — never build a broken month key from an empty or unexpected value.
+      const pickedYear = Number(picker.value);
+      const pickedMonth = Number(picker.value);
+      const year = picker.matches('[data-monthly-archive-year-pick]')
+        ? (Number.isFinite(pickedYear) && pickedYear >= 1900 && pickedYear <= 2999 ? String(pickedYear) : shown[0])
+        : shown[0];
+      const month = picker.matches('[data-monthly-archive-month-pick]')
+        ? (Number.isFinite(pickedMonth) && pickedMonth >= 1 && pickedMonth <= 12 ? pad2(pickedMonth) : shown[1])
+        : shown[1];
+      archiveCalendarMonth = `${year}-${month}`;
+      archiveSelectedDate = '';
+      archiveSelectedId = '';
+      archiveMonthUserChosen = true;
+      renderArchive();
+    });
+
     document.addEventListener('click', (event) => {
       const target = event.target.closest('button');
       if (!target) return;
@@ -2038,13 +2139,18 @@ Continue deleting ${monthLabel(entry.month)}?`)) return;
       if (target.dataset.monthlyArchiveDay) {
         archiveSelectedDate = target.dataset.monthlyArchiveDay;
         archiveSelectedId = '';
+        archiveMonthUserChosen = true;   // stay on the month the Administrator is looking at
         renderArchive();
         return;
       }
+      // V111 — the arrows always move exactly one month and stay there, even if
+      // that month has no archived report. This is what un-freezes the calendar.
       if (target.dataset.monthlyArchiveMonthStep) {
-        archiveCalendarMonth = shiftArchiveMonth(archiveMonthOfCurrentSelection(archiveEntries()), Number(target.dataset.monthlyArchiveMonthStep));
+        const current = archiveMonthOfCurrentSelection(archiveEntries());
+        archiveCalendarMonth = shiftArchiveMonth(current, Number(target.dataset.monthlyArchiveMonthStep));
         archiveSelectedDate = '';
         archiveSelectedId = '';
+        archiveMonthUserChosen = true;
         renderArchive();
         return;
       }
@@ -2052,6 +2158,7 @@ Continue deleting ${monthLabel(entry.month)}?`)) return;
         archiveCalendarMonth = String(today()).slice(0, 7);
         archiveSelectedDate = '';
         archiveSelectedId = '';
+        archiveMonthUserChosen = true;
         renderArchive();
         return;
       }

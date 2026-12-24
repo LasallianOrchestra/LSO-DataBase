@@ -1739,3 +1739,93 @@ from the previous code:
 
 Files changed: monthly-report-print-v31.js, lso-appearance-theme-v101.css,
 index.html (the new Civil Status controls plus cache-busting only).
+
+================================================================================
+V111 — REPORT ARCHIVE CALENDAR UN-FROZEN, AND TABLE 5 "ORIGINAL ENTRY DATE"
+       CAN BE APPLIED TO ALL BLANK ROWS (2026-12-24)
+================================================================================
+Both items are inside Overall Monthly Report only. No stored record was replaced
+or removed, no SQL change was needed, and no other screen was touched.
+
+
+1. REPORT ARCHIVE — THE CALENDAR WAS FROZEN. IT NOW MOVES FREELY.
+--------------------------------------------------------------------------------
+THE FAULT
+The calendar added in V110 would not change months. Pressing the arrows either
+did nothing or jumped straight back, so it looked frozen. Going past the oldest
+archived month snapped back to the newest one, and going forward never left the
+month on screen.
+
+THE CAUSE
+V110 contained a rule that moved the calendar to "a month that has something in
+it". Any month without an archived report was therefore rejected and replaced on
+the spot — so an empty month could never be reached, and the arrows appeared
+dead.
+
+THE FIX
+  * The arrows now ALWAYS move exactly one month and stay there, whether or not
+    that month holds an archived report.
+  * "This month" always returns to the current month.
+  * NEW: a month list and a year list, so any month can be reached in one step.
+    Months that really do hold an archived report are marked with a small dot in
+    the month list.
+  * NEW: a line under the header saying, for example,
+        "1 archived report in December 2026"
+    or  "No archived report in March 2026"
+  * NEW: on an empty month, a short note explains that nothing was finalized or
+    downloaded that month and how to move to another one.
+  * Clicking a date still shows that day's file information, the Finalize Report
+    and Download Monthly Report PDF date and time, and the document preview.
+  * Searching or changing the status filter may still move the calendar to the
+    month it found — that part was useful and is kept.
+
+Nothing about the archived records themselves was changed. Lock/Unlock Archive,
+Delete Archive, Download Archived PDF and Open Source Month all still work.
+
+
+2. TRAINEE FILING — TABLE 5, "ORIGINAL ENTRY DATE"
+--------------------------------------------------------------------------------
+Next to "Sync Current Roster" there is now an "Original Entry Date" box and an
+"Add to All" button.
+
+  * Choose a date once and click "Add to All" — every Original Entry Date in
+    Table 5 that is BLANK is filled with that same date.
+  * A date that is already entered on a record is NEVER replaced. If nothing is
+    blank, the system says so and changes nothing.
+  * Any single row can still be typed or corrected by hand afterwards, and that
+    record is saved with its own date, different from the rest.
+  * If there are no Table 5 records yet, the system says to use
+    "Sync Current Roster" or "+ Add Record" first.
+  * The banner above the table keeps showing how many Original Entry Dates are
+    still missing.
+
+
+VERIFICATION CARRIED OUT
+--------------------------------------------------------------------------------
+Tested in a real browser on the real page, with before/after controls built from
+the previous code:
+
+  * Calendar navigation: walked 14 months backwards (December 2026 back to
+    October 2025) and 14 months forwards, month by month, with no freezing and
+    no jumping back — every step landed on exactly the month asked for.
+  * Month and year lists: jumped to March 2025 (empty) and October 2026 (holds a
+    record); each showed the correct month, the correct summary line, and the
+    correct day markers.
+  * "This month", clicking a date, and archive search all confirmed working.
+    Archive Lock/Unlock was actually used and did change the record.
+  * Table 5 "Add to All": two blank dates were filled; an existing 15 Aug 2025
+    was left untouched; one row was then corrected by hand to 1 Sep 2026 and
+    saved; a second "Add to All" with a different date changed nothing; all of
+    it survived a refresh.
+  * All 6 Monthly Report tabs, all 21 existing buttons and controls, and the
+    whole LSOMonthlyReport interface confirmed still working, no script errors.
+  * Everything added in V110 (Civil Status Add to All, the Leave & OJT
+    dropdowns, and Save Draft not erasing) re-tested and still correct.
+  * 11 screen sizes from iPhone SE 375x667 to desktop 1920x1080: every new
+    control genuinely clickable, the calendar header and the new date group fit
+    without overflowing, no sideways page scrolling.
+  * Light and Night appearance both checked for every new element: contrast
+    between 10.32:1 and 15.11:1, well above the readable standard.
+
+Files changed: monthly-report-print-v31.js, lso-appearance-theme-v101.css,
+index.html (the new Original Entry Date controls plus cache-busting only).

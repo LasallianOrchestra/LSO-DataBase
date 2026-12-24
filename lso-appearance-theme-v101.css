@@ -2392,3 +2392,109 @@ html[data-lso-theme="night"] #monthlyReportView .monthly-report-archive-panel .m
 html[data-lso-theme="night"] #monthlyReportView .monthly-civil-fill-field > span {
   color: #eaf4f2 !important;
 }
+
+/* ===========================================================================
+   V111 — REPORT ARCHIVE CALENDAR: working month navigation.
+   Scoped to the Report Archive panel of Overall Monthly Report only.
+   =========================================================================== */
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-picker {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-picker select {
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 1px solid var(--line, #d6dedb);
+  border-radius: 10px;
+  background: var(--panel, #fff);
+  color: var(--lso-text, #22312f);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  max-width: 100%;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-picker select:focus-visible {
+  outline: 2px solid var(--green-500, #2f8f6d);
+  outline-offset: 1px;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-summary {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--lso-text, #22312f);
+  opacity: .85;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-empty {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--line, #d6dedb);
+  border-radius: 12px;
+  font-size: 12px;
+  color: var(--lso-text, #22312f);
+  opacity: .8;
+}
+@media (max-width: 760px) {
+  #monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-nav { flex-wrap: wrap; }
+  #monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-picker select { min-height: 32px; font-size: 12px; }
+}
+html[data-lso-theme="night"] #monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-picker select {
+  background: #10201d !important;
+  border-color: #2c443d !important;
+  color: #eaf4f2 !important;
+}
+html[data-lso-theme="night"] #monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-summary,
+html[data-lso-theme="night"] #monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-empty {
+  color: #eaf4f2 !important;
+}
+
+/* ===========================================================================
+   V111 — TABLE 5 "ORIGINAL ENTRY DATE" ADD TO ALL.
+   Scoped to the Trainee Filing panel of Overall Monthly Report only.
+   =========================================================================== */
+#monthlyReportView .monthly-entry-fill-group {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+#monthlyReportView .monthly-entry-fill-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+#monthlyReportView .monthly-entry-fill-field > span {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--lso-text, #22312f);
+  opacity: .75;
+}
+#monthlyReportView .monthly-entry-fill-field input {
+  min-width: 150px;
+  padding: 9px 11px;
+  border: 1px solid var(--line, #d6dedb);
+  border-radius: 10px;
+  background: var(--panel, #fff);
+  color: var(--lso-text, #22312f);
+  font: inherit;
+  font-size: 13px;
+}
+#monthlyReportView .monthly-entry-fill-field input:focus-visible {
+  outline: 2px solid var(--green-500, #2f8f6d);
+  outline-offset: 1px;
+}
+#monthlyReportView .monthly-trainee-filing-table .monthly-original-entry-date { min-width: 150px; }
+@media (max-width: 760px) {
+  #monthlyReportView .monthly-entry-fill-group { align-items: stretch; width: 100%; }
+  #monthlyReportView .monthly-entry-fill-field input { min-width: 0; width: 100%; }
+}
+html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field input {
+  background: #10201d !important;
+  border-color: #2c443d !important;
+  color: #eaf4f2 !important;
+}
+html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field > span { color: #eaf4f2 !important; }
