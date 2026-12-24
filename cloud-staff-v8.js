@@ -764,8 +764,36 @@
     return message;
   }
 
+  // V106 — is this failure an invalid/expired sign-in rather than a real fault?
+  function isSessionInvalidError(error) {
+    if (!error) return false;
+    if (error.code === 'AUTH_SESSION_INVALID') return true;
+    const raw = `${error.message || ''} ${error.technicalMessage || ''}`;
+    return /invalid or expired session|session expired|invalid session|expired token/i.test(raw);
+  }
+
   async function rpc(name, params = {}, options = {}) {
     if (!configured || !client) throw new Error('Supabase is not configured.');
+    // V106 — NEVER call the database with a missing or malformed session token.
+    // lso_session_account_id() raises 42501 'Invalid or expired session.' for any
+    // token shorter than 32 characters, so a call made while signed out (or right
+    // after signing out) always produced an error line in the Supabase log for
+    // something that was never going to succeed. Rejecting it here is exactly
+    // the same answer the database would give, without the round trip and without
+    // the error entry. Calls that legitimately need no token (lso_ping, lso_login,
+    // lso_register_account, ...) are unaffected because they send no p_token.
+    if (params && Object.prototype.hasOwnProperty.call(params, 'p_token')) {
+      const tokenValue = params.p_token == null ? '' : String(params.p_token);
+      if (tokenValue.length < 32) {
+        const localError = new Error('Your session is no longer valid. Please log in again.');
+        localError.code = 'AUTH_SESSION_INVALID';
+        localError.rpc = name;
+        localError.token = tokenValue;
+        localError.technicalMessage = 'No valid session token was available for this request.';
+        localError.isLocalSessionRejection = true;
+        throw localError;
+      }
+    }
     const { data, error } = await client.rpc(name, params);
     if (error) {
       const message = rpcErrorMessage(error);
@@ -1037,7 +1065,11 @@
       v69MetaRetryAfter = 0;
       if (meta?.columnVersions) refreshColumnVersions({ column_versions: meta.columnVersions });
       return meta;
-    } catch {
+    } catch (error) {
+      // V106: an invalid/expired session is NOT the "older database has no V69
+      // heartbeat" case. It used to be swallowed here and then retried forever.
+      // Let it through so pollState() can stop cleanly.
+      if (isSessionInvalidError(error)) throw error;
       // Older databases do not have the V69 heartbeat. Avoid retrying the missing
       // RPC on every poll; a reload or the next five-minute compatibility retry
       // will detect a newly installed SQL patch.
@@ -1576,6 +1608,44 @@
         return changed;
       } catch (error) {
         unchangedPolls = 0;
+        // V106 — FIX FOR THE ENDLESS 42501 "Invalid or expired session." STREAM.
+        //
+        // ROOT CAUSE (proven from this very block): when the shared database
+        // rejected the session, this catch did nothing to stop it. It never
+        // cleared the token, never stopped the timer, and reported
+        // "Synchronization will retry automatically." — so it DID retry,
+        // every 9-12 seconds, forever. Each poll fires two calls
+        // (lso_get_state_meta_v69 and lso_get_state), so an expired session
+        // produced a permanent stream of 42501 errors in the Supabase log.
+        //
+        // An invalid or expired session is a normal sign-in lifecycle event,
+        // not a synchronization fault. Polling now STOPS immediately and the
+        // app returns cleanly to the login screen. Nothing is retried against
+        // the database and no record is read, changed or removed.
+        if (isSessionInvalidError(error)) {
+          const deadToken = String(sessionToken || '');
+          stopPolling();
+          // V106: forget the dead token here as well. The token lives in memory
+          // AND in sessionStorage; if it were left behind, simply reloading the
+          // page would start the same rejected polling all over again. Only this
+          // browser's own sign-in is cleared — no record anywhere is touched.
+          sessionToken = '';
+          sessionAccount = null;
+          state = null;
+          loaded = false;
+          lastConnectionError = 'Your session is no longer valid. Please log in again.';
+          connectionState = 'idle';
+          online = false;
+          status('offline', 'Signed out — please log in again');
+          emit('lso:connection-health', getConnectionHealth());
+          emit('lso:session-invalid', {
+            message: 'Your session is no longer valid.',
+            technicalMessage: String(error?.technicalMessage || error?.message || ''),
+            token: deadToken,
+            rpc: String(error?.rpc || 'pollState')
+          });
+          return false;
+        }
         if (isTransportFailure(error)) markConnectionFailure(error, { context: 'Shared database synchronization' });
         else markApplicationSyncError(error, 'Synchronization will retry automatically.');
         return false;
@@ -1665,9 +1735,14 @@
         const reachable = await checkConnection({ quiet: true });
         if (!reachable) return false;
         if (sessionToken) {
-          try { await flushDirty(); } catch (error) { if (isTransportFailure(error)) throw error; }
+          try { await flushDirty(); } catch (error) {
+            if (isSessionInvalidError(error)) throw error;   // V106: do not retry a dead session
+            if (isTransportFailure(error)) throw error;
+          }
           await pollState();
-          scheduleNextPoll();
+          // V106: pollState() stops polling on an invalid session, so only
+          // re-arm the timer when the session is still good.
+          if (sessionToken) scheduleNextPoll();
         }
         markConnectionSuccess();
         if (!quiet && !dirtyVersions.size && !conflicts.size) status('online', 'Shared database connected');
