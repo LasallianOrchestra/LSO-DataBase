@@ -1406,3 +1406,242 @@ html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendan
   grid-column: 1 / -1;
   min-width: 0;
 }
+
+/* =====================================================================
+   V108 — Member Directory table (Members → Member Directory)
+   ---------------------------------------------------------------------
+   Reported: "The tab is fixed as non-scrollable. So I need to scroll on the
+   side of it just to scroll it. Make the table fit and scrollable, and not
+   just a scattered one-line table."
+
+   Measured before the fix, on the real page:
+     table width was a fixed 1522px at EVERY screen size (min-width:1470px and
+     fixed pixel columns), while the visible frame was
+        1920 screen -> 1508px frame, 14px cut off
+        1600 screen -> 1190px frame, 332px cut off
+        1440 screen -> 1037px frame, 485px cut off
+        1366 screen ->  974px frame, 548px cut off
+        1280 screen ->  892px frame, 630px cut off
+     Stage / Period, Status, Record and the View/Edit/Delete buttons were
+     simply not visible, and the only way to reach them was to scroll
+     sideways from the browser edge, because the table's own scrollbar sat
+     at the bottom of a very tall table.
+
+   This block is scoped to #membersView only, so nothing else changes.
+   Screen only: printing keeps the existing rules.
+   ===================================================================== */
+@media screen {
+
+  /* --- 1. The frame the table lives in: it owns the scrolling now --------- */
+  html:not([data-lso-table-mode="cards"]) #membersView .table-wrap {
+    max-height: min(72vh, 700px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .table-wrap::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .table-wrap::-webkit-scrollbar-track {
+    background: rgba(15, 61, 46, .07);
+    border-radius: 999px;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .table-wrap::-webkit-scrollbar-thumb {
+    background: rgba(15, 61, 46, .38);
+    border-radius: 999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .table-wrap::-webkit-scrollbar-thumb:hover {
+    background: rgba(15, 61, 46, .6);
+    background-clip: content-box;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .table-wrap::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  /* --- 2. Sticky header: the column titles stay visible while scrolling --- */
+  html:not([data-lso-table-mode="cards"]) #membersView .members-directory-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+  }
+
+  /* --- 3. Sticky first column: you never lose which member you are on ---- */
+  html:not([data-lso-table-mode="cards"]) #membersView .members-directory-table th:first-child,
+  html:not([data-lso-table-mode="cards"]) #membersView .members-directory-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .members-directory-table thead th:first-child {
+    z-index: 4;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .members-directory-table tbody td:first-child {
+    background: #fff;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .members-directory-table tbody tr:nth-child(even) td:first-child {
+    background: #fcfefd;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .members-directory-table tbody tr:hover td:first-child {
+    background: #f5fbf8;
+  }
+
+  /* --- 4. Compact, fitted rows: no more scattered one-line look ---------- */
+  html:not([data-lso-table-mode="cards"]) #membersView .members-directory-table th,
+  html:not([data-lso-table-mode="cards"]) #membersView .members-directory-table td {
+    padding: 10px 9px;
+    vertical-align: middle;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .members-directory-table th {
+    height: auto;
+    min-height: 42px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    font-size: 10px;
+    letter-spacing: .04em;
+    line-height: 1.3;
+    /* Headers wrap BETWEEN words ("ORCHESTRA" / "SECTION") and are never cut
+       off and never broken mid-word ("ORGANIZATIO" / "N"). */
+    white-space: normal;
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: none;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .members-directory-table tbody tr {
+    min-height: 0;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .members-directory-table tbody td {
+    line-height: 1.35;
+  }
+
+  /* member identity block: smaller avatar, one tidy name line, tidy email */
+  html:not([data-lso-table-mode="cards"]) #membersView .member-identity {
+    grid-template-columns: 38px minmax(0, 1fr);
+    gap: 10px;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .member-identity .member-avatar {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    border-radius: 12px;
+    font-size: 12px;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .member-copy {
+    min-width: 0;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .member-name,
+  html:not([data-lso-table-mode="cards"]) #membersView .member-email {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .member-name {
+    font-size: 13.5px;
+    line-height: 1.3;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .member-email {
+    font-size: 11.5px;
+    line-height: 1.3;
+  }
+
+  /* keep the two-line cells (organization, stage) tidy instead of tall */
+  html:not([data-lso-table-mode="cards"]) #membersView .members-directory-table td.organization-cell strong,
+  html:not([data-lso-table-mode="cards"]) #membersView .members-directory-table td.stage-cell small,
+  html:not([data-lso-table-mode="cards"]) #membersView .members-directory-table td.organization-cell small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .members-directory-table td.stage-cell .badge {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10px;
+    padding: 3px 6px;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .members-directory-table td .badge {
+    font-size: 10.5px;
+    padding: 3px 6px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: inline-block;
+    vertical-align: middle;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .members-directory-table td:first-child strong {
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: block;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .members-directory-table td {
+    font-size: 12.5px;
+  }
+
+  /* action buttons sized so the Actions column can stay narrow */
+  html:not([data-lso-table-mode="cards"]) #membersView .member-row-actions {
+    grid-template-columns: repeat(3, 32px);
+    gap: 5px;
+    min-width: 0;
+    justify-content: start;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .member-row-actions .table-action {
+    width: 32px;
+    height: 32px;
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .member-row-actions svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  /* --- 5. Night mode keeps the sticky cells and scrollbar readable -------- */
+  html[data-lso-theme="night"]:not([data-lso-table-mode="cards"]) #membersView .members-directory-table tbody td:first-child {
+    background: var(--lso-surface-1);
+  }
+  html[data-lso-theme="night"]:not([data-lso-table-mode="cards"]) #membersView .members-directory-table tbody tr:nth-child(even) td:first-child {
+    background: #16241e;
+  }
+  html[data-lso-theme="night"]:not([data-lso-table-mode="cards"]) #membersView .members-directory-table tbody tr:hover td:first-child {
+    background: var(--lso-surface-3);
+  }
+  html[data-lso-theme="night"]:not([data-lso-table-mode="cards"]) #membersView .table-wrap::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, .07);
+  }
+  html[data-lso-theme="night"]:not([data-lso-table-mode="cards"]) #membersView .table-wrap::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, .3);
+    background-clip: content-box;
+  }
+
+  /* --- 6. Small screens: let it use the width, keep the scroll ------------ */
+  @media (max-width: 900px) {
+    html:not([data-lso-table-mode="cards"]) #membersView .members-directory-table {
+      min-width: 1000px;
+    }
+  }
+}
+
+/* V108 — polish: the pinned Membership ID column gets a clear right edge so
+   that, when the table is scrolled sideways, the overlap reads as intentional
+   layering instead of text being cut off. */
+@media screen {
+  html:not([data-lso-table-mode="cards"]) #membersView .members-directory-table th:first-child,
+  html:not([data-lso-table-mode="cards"]) #membersView .members-directory-table td:first-child {
+    border-right: 1px solid rgba(15, 61, 46, .12);
+  }
+  html:not([data-lso-table-mode="cards"]) #membersView .table-wrap.is-scrolled-x .members-directory-table th:first-child,
+  html:not([data-lso-table-mode="cards"]) #membersView .table-wrap.is-scrolled-x .members-directory-table td:first-child {
+    box-shadow: 6px 0 10px -8px rgba(9, 60, 45, .45);
+  }
+  html[data-lso-theme="night"]:not([data-lso-table-mode="cards"]) #membersView .members-directory-table th:first-child,
+  html[data-lso-theme="night"]:not([data-lso-table-mode="cards"]) #membersView .members-directory-table td:first-child {
+    border-right-color: var(--lso-line-strong);
+  }
+}
