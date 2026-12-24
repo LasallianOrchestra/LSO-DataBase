@@ -575,7 +575,7 @@
       fullName: 'fullName', birthdate: 'birthdate', age: 'age', sex: 'sex', homeAddress: 'homeAddress', studentNumber: 'studentNumber',
       college: 'college', course: 'course', yearLevel: 'yearLevel', section: 'academicSection', cys: 'cys', outlook: 'outlook',
       academicStatus: 'academicStatus', organizationPosition: 'organizationPosition', organizationRole: 'organizationRole',
-      memberStatus: 'memberStatus', traineeStartDate: 'traineeStartDate', probationaryStartDate: 'probationaryStartDate', regularMemberDate: 'regularMemberDate', regularPeriod2StartDate: 'regularPeriod2StartDate', stageNotes: 'stageNotes',
+      memberStatus: 'memberStatus', traineeStartDate: 'traineeStartDate', probationaryStartDate: 'probationaryStartDate', regularMemberDate: 'regularMemberDate', regularPeriod2StartDate: 'regularPeriod2StartDate',
       orchestraSection: 'orchestraSection', primaryInstrument: 'primaryInstrument', dateRegistered: 'dateRegistered', lastProfileReview: 'lastProfileReview', reviewStatus: 'reviewStatus', remarks: 'remarks'
     };
     if (member) Object.entries(fieldMap).forEach(([key, id]) => { el(id).value = member[key] ?? ''; });
@@ -585,6 +585,9 @@
       ? '<strong>Direct transition:</strong> Trainee Period → Membership Period. The Probationary duty ledger remains available in the archive and is included in combined totals.'
       : '<strong>Automatic transition:</strong> Trainee Period → Probationary Period → Membership Period. Once the Membership Period start date arrives, the person automatically appears in the Members list.';
     updateAutomaticStagePreview();
+    // V107: show/hide the registration period to match the saved position, without
+    // changing any date that this record already holds.
+    applyPositionRegistrationRules({ applyDates: false });
     el('memberModal').classList.remove('hidden');
     document.body.style.overflow = 'hidden';
     setTimeout(() => el('fullName').focus(), 50);
@@ -627,12 +630,18 @@
       organizationRole: el('organizationRole').value.trim(),
       memberStatus: el('memberStatus').value,
       membershipStage: el('membershipStage').value,
-      traineeStartDate: el('traineeStartDate').value || dateRegistered,
-      probationaryStartDate: el('probationarySkipped')?.checked ? '' : el('probationaryStartDate').value,
+      // V107 — when the registration period is hidden (Member / Executive Board),
+      // the dates already stored on this record are KEPT. Nothing is blanked out.
+      traineeStartDate: el('traineeStartDate').value || existing?.traineeStartDate || dateRegistered,
+      probationaryStartDate: el('probationarySkipped')?.checked ? '' : (el('probationaryStartDate').value || existing?.probationaryStartDate || ''),
       probationarySkipped: Boolean(el('probationarySkipped')?.checked),
-      regularMemberDate: el('regularMemberDate').value,
-      regularPeriod2StartDate: el('regularPeriod2StartDate').value,
-      stageNotes: el('stageNotes').value.trim(),
+      regularMemberDate: el('regularMemberDate').value || existing?.regularMemberDate || '',
+      regularPeriod2StartDate: el('regularPeriod2StartDate').value || existing?.regularPeriod2StartDate || '',
+      // V107: the Recruitment / Evaluation Notes box was removed from the form because
+      // Record Management already has Remarks / Notes. Existing saved notes are KEPT —
+      // they still appear in the member record, the Overall Record and the printed
+      // directory. Nothing is erased here.
+      stageNotes: existing?.stageNotes || '',
       orchestraSection: el('orchestraSection').value,
       primaryInstrument: el('primaryInstrument').value.trim(),
       dateRegistered,
@@ -643,7 +652,10 @@
       contractRecords: Array.isArray(existing?.contractRecords) ? existing.contractRecords : [],
       updatedAt: new Date().toISOString()
     };
-    if (!member.cys) member.cys = buildCys(member.course, member.yearLevel, member.section);
+    // V107: CYS is manual now. A blank CYS stays blank instead of being
+    // generated. An existing record's CYS is never cleared — it is preserved
+    // from the saved record when the box is left empty.
+    if (!member.cys) member.cys = String(existing?.cys || '').trim();
     return enrichMember(member);
   }
 
@@ -660,8 +672,21 @@
       ['organizationPosition', 'Position in Organization'], ['memberStatus', 'Member Status'], ['traineeStartDate', 'Trainee Start Date'],
       ['orchestraSection', 'Orchestra Section'], ['primaryInstrument', 'Primary Instrument'], ['dateRegistered', 'Date Registered']
     ];
-    const missing = required.filter(([key]) => !String(member[key] || '').trim()).map(([, label]) => label);
+    // V107 — a person who is already an LSO member (Member / Executive Board) has no
+    // registration period on this form, so its dates are not demanded from them.
+    const periodApplies = registrationPeriodRequired() || Boolean(String(member.traineeStartDate || '').trim());
+    const missing = required
+      .filter(([key]) => !(key === 'traineeStartDate' && !periodApplies))
+      .filter(([key]) => !String(member[key] || '').trim())
+      .map(([, label]) => label);
     if (missing.length) return `Please complete: ${missing.join(', ')}.`;
+    // Trainee / Probationary Member must give their period dates.
+    if (isProvisionalPosition(member.organizationPosition)) {
+      if (!String(member.traineeStartDate || '').trim()) return 'Please complete: Trainee Period Start.';
+      if (String(member.organizationPosition).trim() === 'Probationary Member' && !String(member.probationaryStartDate || '').trim()) {
+        return 'Please complete: Probationary Period Start.';
+      }
+    }
     if (member.probationarySkipped && !member.regularMemberDate) return 'Set the Membership Period Start when the Probationary Period is skipped.';
     if (member.probationarySkipped && member.probationaryStartDate) return 'Clear the Probationary Period Start or turn off Skip Probationary Period.';
     if (member.probationaryStartDate && member.probationaryStartDate <= member.traineeStartDate) return 'Probationary Start Date must be later than the Trainee Start Date.';
@@ -864,6 +889,74 @@
   }
 
 
+  // ===================================================================
+  // V107 — Position in Organization decides how registration works.
+  //   Trainee / Probationary Member -> still entering LSO: "Register Under"
+  //                                    is shown and the Period dates are filled.
+  //   Member / Executive Board       -> already an LSO member: the registration
+  //                                    period dates are NOT present or available.
+  // Nothing stored is ever deleted: hiding the block only hides it, the values
+  // inside are left exactly as they were so existing records are untouched.
+  // ===================================================================
+  const PROVISIONAL_POSITIONS = ['Trainee', 'Probationary Member'];
+  const ESTABLISHED_POSITIONS = ['Member', 'Executive Board'];
+
+  function isProvisionalPosition(position) {
+    return PROVISIONAL_POSITIONS.includes(String(position || '').trim());
+  }
+
+  function isEstablishedPosition(position) {
+    return ESTABLISHED_POSITIONS.includes(String(position || '').trim());
+  }
+
+  function registrationPeriodRequired() {
+    return isProvisionalPosition(el('organizationPosition')?.value);
+  }
+
+  function applyPositionRegistrationRules(options = {}) {
+    const position = String(el('organizationPosition')?.value || '').trim();
+    const block = el('registrationPeriodBlock');
+    const established = isEstablishedPosition(position);
+    const provisional = isProvisionalPosition(position);
+
+    // Hide the registration period for people who are ALREADY members.
+    if (block) block.classList.toggle('is-hidden', established);
+
+    // Mark the Register Under selector as required only when it applies.
+    document.querySelectorAll('[data-entry-stage]').forEach((button) => {
+      button.disabled = established;
+    });
+
+    if (!provisional) {
+      // Member / Executive Board / nothing chosen yet: leave every date alone.
+      if (el('automaticStageHelp') && established) {
+        el('automaticStageHelp').textContent = 'Already an LSO member — no registration period dates are needed.';
+      }
+      return;
+    }
+
+    // Trainee / Probationary Member: drive "Register Under" to the right period.
+    const target = position === 'Probationary Member' ? 'Probationary Period' : 'Trainee Period';
+    const dateRegistered = el('dateRegistered')?.value || getToday();
+
+    if (options.applyDates !== false) {
+      if (target === 'Trainee Period') {
+        if (el('traineeStartDate') && !el('traineeStartDate').value) el('traineeStartDate').value = dateRegistered;
+      } else {
+        // Probationary Member: make sure a valid timeline exists without ever
+        // blanking a date the record already has.
+        if (el('traineeStartDate') && !el('traineeStartDate').value) el('traineeStartDate').value = dateRegistered;
+        if (el('probationaryStartDate')) {
+          if (el('probationarySkipped')?.checked) el('probationarySkipped').checked = false;
+          el('probationaryStartDate').disabled = false;
+          if (!el('probationaryStartDate').value) el('probationaryStartDate').value = getToday();
+        }
+      }
+    }
+    if (el('membershipStage')) el('membershipStage').value = target === 'Probationary Period' ? 'Probationary' : 'Trainee';
+    updateAutomaticStagePreview();
+  }
+
   function updateAutomaticStagePreview() {
     const draft = {
       membershipStage: el('membershipStage').value || 'Trainee',
@@ -917,10 +1010,16 @@
     document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !el('memberModal').classList.contains('hidden')) closeMemberModal(); });
     el('memberForm').addEventListener('submit', handleSubmit);
 
+    // V107 — CYS is now entered BY HAND. It is no longer generated automatically
+    // from Course / Year Level / Section. Whatever the user types is what is
+    // saved, and existing records keep the CYS they already have.
     ['course', 'yearLevel', 'academicSection'].forEach((id) => el(id).addEventListener('input', () => {
-      if (!el('editingId').value || !el('cys').value.trim()) el('cys').value = buildCys(el('course').value, el('yearLevel').value, el('academicSection').value);
+      /* V107: automatic CYS generation removed on purpose. */
     }));
     el('birthdate').addEventListener('change', () => { if (!el('age').value) el('age').value = ageFromBirthdate(el('birthdate').value); });
+    // V107 — choosing a Position in Organization drives Register Under and the
+    // availability of the Period dates.
+    el('organizationPosition')?.addEventListener('change', () => applyPositionRegistrationRules());
     ['traineeStartDate', 'probationaryStartDate', 'regularMemberDate'].forEach((id) => el(id).addEventListener('change', updateAutomaticStagePreview));
     el('probationarySkipped')?.addEventListener('change', () => {
       const skipped = el('probationarySkipped').checked;

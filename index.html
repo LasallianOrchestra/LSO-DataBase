@@ -56,7 +56,7 @@
 <link href="apple-touch-icon.png?v=20260721-pwa-v1" rel="apple-touch-icon"/>
 <link href="manifest.webmanifest?v=20260814-system-refresh-v73" rel="manifest"/>
 <link href="lso-ui-bundle-v73.css?v=20261205-duty-roster-touch-scroll-f11" rel="stylesheet"/>
-<link href="lso-appearance-theme-v101.css?v=20261224-night-tables-fix-v104" rel="stylesheet"/>
+<link href="lso-appearance-theme-v101.css?v=20261124-add-member-form-v107" rel="stylesheet"/>
 <link href="members-directory-print-v1.css?v=20260915-print-directory-v2" rel="stylesheet"/>
 <style id="lso-login-color-critical-v6">
 .auth-card .auth-heading p:not(.eyebrow){color:#42584E!important;opacity:1!important;-webkit-text-fill-color:#42584E!important}.auth-card .auth-heading h2{color:#0B3D2E!important}.auth-card .field>span{color:#2F453B!important}.auth-card input::placeholder{color:#66736D!important;opacity:1!important}.auth-tab{color:#4F6259!important}.auth-tab.active{color:#0B3D2E!important}.auth-submit{color:#fff!important}
@@ -376,7 +376,7 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <label class="field search-field"><span>Search</span><input id="memberSearch" placeholder="Name, student number, instrument, ID..." type="search"/></label>
 <label class="field"><span>Member Status</span><select id="statusFilter"><option value="">All statuses</option><option>Active</option><option>Nonactive</option><option>LOA</option></select></label>
 <label class="field"><span>Orchestra Section</span><select id="sectionFilter"><option value="">All sections</option><option>Piano</option><option>String</option><option>Woodwinds</option><option>Brass</option><option>Percussion</option></select></label>
-<label class="field"><span>Position</span><select id="positionFilter"><option value="">All positions</option><option>Executive Board</option><option>Member</option></select></label>
+<label class="field"><span>Position</span><select id="positionFilter"><option value="">All positions</option><option>Trainee</option><option>Probationary Member</option><option>Member</option><option>Executive Board</option></select></label>
 <select class="hidden" id="stageFilter"><option value=""></option></select>
 <select class="hidden" id="periodGroupFilter"><option selected="" value="Membership Period">Membership Period</option><option>Probationary Period</option><option>Trainee Period</option></select>
 </div>
@@ -1216,7 +1216,7 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <label class="field"><span>Course</span><input id="course"/></label>
 <label class="field"><span>Year Level</span><select id="yearLevel"><option value="">Select</option><option>1st Year</option><option>2nd Year</option><option>3rd Year</option><option>4th Year</option><option>5th Year</option><option>Graduate</option></select></label>
 <label class="field"><span>Section</span><input id="academicSection"/></label>
-<label class="field"><span>CYS</span><input id="cys" placeholder="Auto-generated when possible"/></label>
+<label class="field"><span>CYS</span><input id="cys" placeholder="Type the CYS (e.g., BSCS-1-A)"/></label>
 <label class="field"><span>Academic Status</span><select id="academicStatus"><option value="">Select</option><option>Regular</option><option>Irregular</option><option>Graduating</option><option>Alumni</option><option>On Leave</option></select></label>
 </div>
 </div>
@@ -1226,11 +1226,11 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <div><h3>Organization Information</h3><p>Membership, orchestra section, and role assignment</p></div>
 </div>
 <div class="form-grid three-columns">
-<label class="field"><span>Position in Organization *</span><select id="organizationPosition" required=""><option value="">Select</option><option>Executive Board</option><option>Member</option></select></label>
+<label class="field"><span>Position in Organization *</span><select id="organizationPosition" required=""><option value="">Select</option><option>Trainee</option><option>Probationary Member</option><option>Member</option><option>Executive Board</option></select></label>
 <label class="field"><span>Specific Organization Role</span><input id="organizationRole" placeholder="e.g., President, Section Leader"/></label>
 <label class="field"><span>Member Status *</span><select id="memberStatus" required=""><option value="">Select</option><option>Active</option><option>Nonactive</option><option>LOA</option></select></label>
 <input id="membershipStage" type="hidden" value="Trainee"/>
-<div class="field span-3"><span>Register Under *</span><div class="stage-entry-toggle" id="stageEntryToggle"><button class="stage-entry-option active" data-entry-stage="Trainee Period" type="button">Trainee Period</button><button class="stage-entry-option" data-entry-stage="Probationary Period" type="button">Probationary Period</button><button class="stage-entry-option" data-entry-stage="Membership Period" type="button">Membership Period</button></div></div>
+<div class="registration-period-block span-3" id="registrationPeriodBlock"><div class="form-grid three-columns"><div class="field span-3"><span>Register Under *</span><div class="stage-entry-toggle" id="stageEntryToggle"><button class="stage-entry-option active" data-entry-stage="Trainee Period" type="button">Trainee Period</button><button class="stage-entry-option" data-entry-stage="Probationary Period" type="button">Probationary Period</button><button class="stage-entry-option" data-entry-stage="Membership Period" type="button">Membership Period</button></div></div>
 <div aria-live="polite" class="auto-stage-panel span-3"><div><span class="auto-stage-label">Automatic Current Period</span><strong id="automaticStagePreview">Trainee Period</strong></div><p id="automaticStageHelp">The record moves automatically when its next period start date arrives.</p></div>
 <label class="field"><span>Trainee Period Start *</span><input id="traineeStartDate" required="" type="date"/></label>
 <label class="field"><span>Probationary Period Start</span><input id="probationaryStartDate" type="date"/></label>
@@ -1241,10 +1241,11 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <div class="timeline-tools span-3">
 <button class="button button-secondary" id="applyTimelineDefaults" type="button">Calculate Dates from Timeline Settings</button>
 <small id="timelineDefaultsHelp">Configure Trainee and Probationary durations in Data &amp; Recovery to calculate the next period dates.</small>
-</div>
+</div></div></div>
+<div class="field-pair span-3">
 <label class="field"><span>Orchestra Section *</span><select id="orchestraSection" required=""><option value="">Select</option><option>Piano</option><option>String</option><option>Woodwinds</option><option>Brass</option><option>Percussion</option></select></label>
-<label class="field span-2"><span>Primary Instrument *</span><input id="primaryInstrument" required=""/></label>
-<label class="field span-3"><span>Recruitment / Evaluation Notes</span><textarea id="stageNotes" placeholder="Audition result, mentor, requirements, evaluation notes, or promotion recommendation" rows="2"></textarea></label>
+<label class="field"><span>Primary Instrument *</span><input id="primaryInstrument" required=""/></label>
+</div>
 </div>
 </div>
 <div class="form-section">
@@ -1350,7 +1351,7 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <script src="role-access-v6.js?v=20261224-stop-invalid-session-loop-v106"></script>
 <script src="cloud-staff-v8.js?v=20261224-stop-invalid-session-loop-v106"></script>
 <script src="semester-management-v91.js?v=20261224-session-toast-semester-fix-v102"></script>
-<script src="app-member-information-v5.js?v=20260919-self-attendance-v84"></script>
+<script src="app-member-information-v5.js?v=20261124-add-member-form-v107"></script>
 <script src="lso-shell-layout-v75.js?v=20260913-responsive-fixes-v75"></script>
 <script src="auth-view-controller-v18.js?v=20260913-responsive-fixes-v75"></script>
 <script src="auth.js?v=20260919-self-attendance-v84"></script>

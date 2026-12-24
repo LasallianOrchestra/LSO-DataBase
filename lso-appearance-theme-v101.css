@@ -1363,3 +1363,46 @@ html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendan
 /* 3) unsaved-edit indicator on a roster input (was #fff8e8 pale yellow) */
 html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table input.is-unsaved,
 html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendance-table select.is-unsaved{background:#332613!important;color:var(--lso-gold-text)!important;border-color:#6b5a2c!important}
+
+/* =====================================================================
+   V107 — Membership Directory · Add Member form
+   Orchestra Section and Primary Instrument sit side by side in ONE frame.
+   A global rule in lso-ui-bundle-v73.css (.form-grid .span-2{grid-column:1/-1})
+   used to force Primary Instrument onto its own full row, which pushed it
+   below Orchestra Section. This dedicated pair row keeps them aligned,
+   evenly fitted and compact at every width.
+   ===================================================================== */
+#memberModal .form-grid .field-pair {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+  min-width: 0;
+}
+#memberModal .form-grid .field-pair > .field {
+  grid-column: auto !important;
+  min-width: 0;
+}
+#memberModal .form-grid .field-pair > .field > span {
+  display: block;
+}
+@media (max-width: 640px) {
+  #memberModal .form-grid .field-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* V107 — the registration period block is hidden for people who are already
+   LSO members (Member / Executive Board). Hidden means not available, but the
+   values inside are kept so existing records are never overwritten. */
+#memberModal .registration-period-block.is-hidden {
+  display: none;
+}
+
+/* V107 — while the registration period block IS shown, it keeps the exact same
+   three-column layout it always had, so nothing shifts for existing records. */
+#memberModal .form-grid .registration-period-block {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
