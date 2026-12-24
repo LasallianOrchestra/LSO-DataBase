@@ -56,7 +56,7 @@
 <link href="apple-touch-icon.png?v=20260721-pwa-v1" rel="apple-touch-icon"/>
 <link href="manifest.webmanifest?v=20260814-system-refresh-v73" rel="manifest"/>
 <link href="lso-ui-bundle-v73.css?v=20261124-member-directory-table-v108" rel="stylesheet"/>
-<link href="lso-appearance-theme-v101.css?v=20261224-monthly-report-archive-v110" rel="stylesheet"/>
+<link href="lso-appearance-theme-v101.css?v=20261224-calendar-navigation-entry-date-v111" rel="stylesheet"/>
 <link href="members-directory-print-v1.css?v=20261124-member-directory-table-v108" rel="stylesheet"/>
 <style id="lso-login-color-critical-v6">
 .auth-card .auth-heading p:not(.eyebrow){color:#42584E!important;opacity:1!important;-webkit-text-fill-color:#42584E!important}.auth-card .auth-heading h2{color:#0B3D2E!important}.auth-card .field>span{color:#2F453B!important}.auth-card input::placeholder{color:#66736D!important;opacity:1!important}.auth-tab{color:#4F6259!important}.auth-tab.active{color:#0B3D2E!important}.auth-submit{color:#fff!important}
@@ -636,7 +636,7 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <div class="monthly-report-tab-panel" data-monthly-panel="trainees">
 <div class="monthly-section-grid">
 <article class="panel monthly-report-panel full">
-<div class="panel-header stack-mobile"><div><p class="eyebrow">Table 5</p><h3>Editable Summary of Trainees and Probationary Members</h3><p class="panel-subtitle">This table belongs only to the selected monthly report. You may add, edit, or remove rows, and the Original Entry Date must be entered by the user.</p></div><div class="monthly-report-actions"><span class="monthly-count-pill" id="monthlyTraineeFileCount">0</span><button class="button button-secondary" data-monthly-write="" id="monthlySyncTrainees" type="button">Sync Current Roster</button><button class="button button-primary" data-monthly-write="" id="monthlyAddTrainee" type="button">+ Add Record</button></div></div>
+<div class="panel-header stack-mobile"><div><p class="eyebrow">Table 5</p><h3>Editable Summary of Trainees and Probationary Members</h3><p class="panel-subtitle">This table belongs only to the selected monthly report. You may add, edit, or remove rows, and the Original Entry Date may be entered once and applied to every blank row, or typed per record for corrections.</p></div><div class="monthly-report-actions"><span class="monthly-count-pill" id="monthlyTraineeFileCount">0</span><div class="monthly-entry-fill-group"><label class="monthly-entry-fill-field"><span>Original Entry Date</span><input id="monthlyEntryDateFillValue" type="date"/></label><button class="button button-secondary" data-monthly-write="" id="monthlyEntryDateFillAll" type="button">Add to All</button></div><button class="button button-secondary" data-monthly-write="" id="monthlySyncTrainees" type="button">Sync Current Roster</button><button class="button button-primary" data-monthly-write="" id="monthlyAddTrainee" type="button">+ Add Record</button></div></div>
 <div class="monthly-snapshot-banner" id="monthlyTraineeFileStatus"></div>
 <datalist id="monthlyCurrentTraineeNames"></datalist>
 <div class="monthly-table-wrap"><table class="monthly-trainee-filing-table"><thead><tr><th>Name</th><th>Course</th><th>Year</th><th>Original Entry Date</th><th>Action</th></tr></thead><tbody id="monthlyTraineeFileBody"></tbody></table></div>
@@ -1371,7 +1371,7 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <script src="official-pdf-assets-v51.js?v=20260817-interview-pdf-fetch-fix-v76"></script>
 <script src="interview-manager-v5.js?v=20260817-interview-professional-form-v78"></script>
 <script src="monthly-report-template-data.js?v=20260726-portrait-print-v30"></script>
-<script src="monthly-report-print-v31.js?v=20261224-monthly-report-archive-v110"></script>
+<script src="monthly-report-print-v31.js?v=20261224-calendar-navigation-entry-date-v111"></script>
 <script src="contract-template-data.js?v=20260718-contract-v3"></script>
 <script src="contract-maker-membership-v4.js?v=20260805-runtime-stability-v54"></script>
 
