@@ -1423,3 +1423,46 @@ WHAT YOU MUST DO
 3. Sign in again. The stream of errors should stop immediately.
 4. In Supabase, the log will show no new "Invalid or expired session." lines
    once the old browser stops polling. Existing lines are only history.
+
+V107 — MEMBERSHIP DIRECTORY / ADD MEMBER FORM (2026-11-24)
+---------------------------------------------------------
+Four requested changes to the Add Member form. Done one by one, and no
+stored member data was overwritten.
+
+1) CYS IS NOW MANUAL
+   The CYS box said "Auto-generated when possible" and filled itself in from
+   Course / Year Level / Section, and also generated a value when saving.
+   It is now typed by hand and is never generated automatically.
+   Existing records keep the CYS they already have — leaving the box blank on
+   an existing member does NOT clear their saved CYS.
+
+2) POSITION IN ORGANIZATION DRIVES REGISTRATION
+   Position in Organization now offers: Trainee, Probationary Member,
+   Member, Executive Board (previously only Executive Board and Member).
+   The directory Position filter offers the same choices.
+     - Trainee / Probationary Member -> "Register Under *" is shown and moves
+       to Trainee Period / Probationary Period, and the Period dates are
+       filled in. Both are required before saving.
+     - Member / Executive Board -> the person is already an LSO member, so the
+       registration period dates are NOT shown and are not asked for.
+   IMPORTANT: hiding the registration period only HIDES it. The dates already
+   stored on an existing record are kept exactly as they were, so editing an
+   existing Member or Executive Board cannot erase their Trainee, Probationary
+   or Membership start dates. Nothing is deleted.
+
+3) ORCHESTRA SECTION AND PRIMARY INSTRUMENT ALIGNED
+   Orchestra Section was on one row and Primary Instrument on the row below.
+   Cause: a global rule in lso-ui-bundle-v73.css
+   (.form-grid .span-2{grid-column:1/-1}) forced Primary Instrument onto a full
+   row of its own. The two fields now sit side by side inside one frame,
+   evenly fitted, and no longer waste space. On narrow screens they stack.
+
+4) RECRUITMENT / EVALUATION NOTES REMOVED FROM THE FORM
+   The "Recruitment / Evaluation Notes" box was removed because Record
+   Management already has "Remarks / Notes".
+   IMPORTANT: notes already saved on existing members were NOT deleted. They are
+   still stored and still appear in the member record, in the Overall Record
+   and in the printed Members Directory. Use Remarks / Notes for new notes.
+
+Files changed: index.html, app-member-information-v5.js,
+lso-appearance-theme-v101.css. No SQL and no data migration were involved.
