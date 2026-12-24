@@ -242,7 +242,12 @@
   function startPolling() {
     stopPolling();
     refreshTimer = window.setInterval(() => {
-      if (!document.hidden && window.LSOCurrentAccount) refreshFromServer({ quiet: true }).catch(() => undefined);
+      // V106: never call the shared database without a valid session token.
+      // Calling it while signed out made Supabase raise 42501 'Invalid or expired
+      // session.' every minute, forever, for a request that could never succeed.
+      if (!document.hidden && window.LSOCurrentAccount && window.LSOCloud?.getSessionToken?.()) {
+        refreshFromServer({ quiet: true }).catch(() => undefined);
+      }
     }, 60000);
   }
 

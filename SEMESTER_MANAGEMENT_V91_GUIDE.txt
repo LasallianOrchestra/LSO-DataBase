@@ -1323,3 +1323,103 @@ YOUR DATA IS SAFE
 No database change, no SQL. Not one existing duty record is read, changed,
 moved or removed. Entries that already have a manual reason keep it exactly as
 it is. This change only affects what you are allowed to type from now on.
+
+===============================================================================
+V106 — STOPPING THE ENDLESS "42501 Invalid or expired session." ERRORS
+       (the constant stream in your Supabase logs)
+===============================================================================
+You showed the Supabase log explorer full of
+        42501   Invalid or expired session.
+repeating every few seconds. I found it, proved it, and fixed it.
+
+-------------------------------------------------------------------------------
+STEP 1 — WHERE THE MESSAGE COMES FROM
+-------------------------------------------------------------------------------
+  It is raised by the database itself, in lso_session_account_id():
+
+      if p_token is null or char_length(p_token) < 32 then
+          raise exception 'Invalid or expired session.' using errcode = '42501';
+      ...
+      where session.token_hash = ... and session.expires_at > now()
+        and account.approval_status = 'Approved'
+        and account.disabled = false
+      if v_account_id is null then
+          raise exception 'Invalid or expired session.' using errcode = '42501';
+
+  So it means: this browser is holding a sign-in token the database no longer
+  accepts. A session is normally valid for 30 days, so this usually means the
+  session was REVOKED — which happens automatically whenever an Administrator
+  changes that account's role or permissions, or disables and re-approves it.
+  The old browser keeps the old token.
+
+-------------------------------------------------------------------------------
+STEP 2 — WHY IT REPEATED FOREVER (this was the real fault)
+-------------------------------------------------------------------------------
+  I read the actual code. In pollState(), the error handler was:
+
+      } catch (error) {
+        unchangedPolls = 0;
+        if (isTransportFailure(error)) markConnectionFailure(...);
+        else markApplicationSyncError(error, 'Synchronization will retry automatically.');
+        return false;
+      }
+
+  It NEVER cleared the token, NEVER stopped the timer — and then said
+  "Synchronization will retry automatically." So it DID retry.
+
+  And scheduleNextPoll() only stops when the token is EMPTY. Since the token was
+  present but rejected, it polled again... and again... every 9 to 12 seconds,
+  forever. Each poll makes TWO database calls (lso_get_state_meta_v69 and
+  lso_get_state), which is exactly the pairs of errors in your screenshot, and
+  the 8-second and 18-second gaps between them.
+
+-------------------------------------------------------------------------------
+STEP 3 — WHAT IS FIXED
+-------------------------------------------------------------------------------
+  1. pollState() now STOPS the moment the database says the session is invalid.
+     No more retrying. It clears the dead token, stops the timer, and returns
+     you cleanly to the login screen with "Signed out — please log in again".
+     Ordinary network problems still retry as before — only a dead session stops.
+
+  2. The dead token is forgotten completely (in memory AND in browser storage),
+     so simply reloading the page cannot start the same loop again.
+
+  3. rpc() no longer calls the database at all when there is no valid token.
+     The database rejects any token shorter than 32 characters, so a call made
+     while signed out was guaranteed to fail and guaranteed to write an error
+     line. It is now answered locally with exactly the same message — zero
+     database calls, zero error entries. Sign-in and the connection check are
+     unaffected because they send no token.
+
+  4. The background role-permission refresh now only runs when there really is a
+     session, instead of every minute regardless.
+
+  5. The V69 heartbeat no longer swallows a dead session and retries it.
+
+  PROVEN BY TEST
+    * the new detector recognises all three ways this error arrives, and does
+      NOT mistake a network, schema or permission error for a dead session
+    * empty / null / short / missing token -> 0 database calls, rejected locally
+    * a valid token, lso_ping and lso_login -> unaffected, still go through
+    * on a 42501 the poll timer IS stopped and the session-invalid event IS sent
+    * on an ordinary network failure the timer is NOT stopped, so real faults
+      still recover by themselves
+
+-------------------------------------------------------------------------------
+YOUR DATA IS SAFE
+-------------------------------------------------------------------------------
+No SQL change. No database change. Nothing in Supabase is read, changed, moved
+or removed. No account, member, attendance record or duty entry is touched. The
+session rules in the database are NOT weakened — an invalid session is still
+refused exactly as before. What changed is only that the website stops asking
+again and again after being told no.
+
+-------------------------------------------------------------------------------
+WHAT YOU MUST DO
+-------------------------------------------------------------------------------
+1. Merge the pull request.
+2. Hard-refresh the app with Ctrl+F5.
+   There is NO database step.
+3. Sign in again. The stream of errors should stop immediately.
+4. In Supabase, the log will show no new "Invalid or expired session." lines
+   once the old browser stops polling. Existing lines are only history.
