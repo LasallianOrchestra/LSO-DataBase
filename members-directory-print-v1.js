@@ -483,6 +483,10 @@
   function ensurePrintColumn() {
     const table = directoryTable();
     if (!table) return;
+    // V109 — tell the stylesheet that a selection column now occupies the first
+    // position. The table styles need this so the pinned (sticky) column and the
+    // column widths line up correctly instead of overlapping each other.
+    table.classList.add('mp-has-select-column');
     // Add colgroup entry once
     const colgroup = table.querySelector('colgroup');
     if (colgroup && !colgroup.querySelector('col.col-print-select')) {

@@ -1531,3 +1531,76 @@ mode used on phones is unchanged. No SQL was involved.
 
 Files changed: lso-ui-bundle-v73.css, lso-appearance-theme-v101.css,
 members-directory-print-v1.css, index.html (cache-busting only).
+
+V109 — MEMBER DIRECTORY ALIGNED AND ORGANISED ON EVERY DEVICE (2026-12-24)
+--------------------------------------------------------------------------
+Reported from an iPad: "all the icons are super compact to each other and it
+looks that it is not organized. Look in all devices and make sure that
+everything is align and organize to each other, and that even though I work in
+any device I can see all throughout all the elements... and that all the buttons
+and elements embedded to the website is workable and doing fine."
+
+Four faults were reproduced in a real browser on the real page (including the
+print-selection checkbox column and the fourth per-row print button) BEFORE
+anything was changed.
+
+1) TEXT WAS HIDDEN BEHIND OTHER TEXT
+   V108 pinned the first column using :first-child. The print feature inserts a
+   CHECKBOX as the first column, so TWO columns were pinned at left:0 and sat on
+   top of each other. "MEMBERSHIP ID" was displayed as ":RSHIP ID" and
+   "LSO-2026-011" as ":026-" — on iPad Air portrait, iPad Pro 11" and 12.9",
+   and on 1280px and 1440px screens. Fixed: columns are now only pinned on wide
+   screens (1200px and above) and then at exact, non-overlapping offsets
+   (0px and 44px). On smaller screens nothing is pinned at all, so nothing can
+   ever cover anything.
+
+2) THE ACTION BUTTONS WERE CRAMPED AND WRAPPED
+   V108 set the action group to "repeat(3, 32px)", but each row has FOUR buttons
+   (view, edit, delete, print), so the print button dropped onto a second line on
+   every device tested. Measured: "2 of 4 buttons on a second row" at all 11
+   screen sizes. Fixed: the buttons now use a flex row, so three or four
+   buttons always sit on ONE tidy line with even spacing, on every device.
+
+3) MEMBER NAMES WERE INVISIBLE IN NIGHT MODE
+   .member-name has its own colour (var(--ink)) which Night mode never
+   remapped, so names stayed dark green on a near-black background:
+   contrast 1.34:1. Fixed: member names now 15.11:1 and emails 9.04:1, both
+   above the WCAG AA requirement. Light mode is unchanged (12.2:1).
+
+4) THE PERIOD TABS OVERLAPPED AND ONE COULD NOT BE CLICKED
+   The three tabs were laid out as three equal columns of at least 160px, but
+   "Membership Period" and "Probationary Period" need about 202px each and the
+   label was white-space:nowrap, so the text spilled out of its own button and
+   was painted over the next tab. Worse, on every iPad the "Trainee Period" tab
+   was pushed outside its own strip and covered by the help sentence, so it
+   could not be clicked at all. Fixed: each tab is now given the width its own
+   label needs, the help sentence drops onto its own line when there is not
+   room for both, and on very narrow screens the tab strip scrolls sideways
+   instead of overlapping.
+
+ALSO CORRECTED
+   The column widths always added up to 100% and the 48px selection column was
+   added on top of that, so the browser squeezed every column to compensate.
+   Both layouts (ten columns, and eleven with the selection column) now add up
+   to exactly 100%.
+
+VERIFIED ON 11 DEVICES
+   iPhone SE 375, iPhone 14 390, iPhone 14 Pro Max 430, iPad portrait 768,
+   iPad Air portrait 820, iPad landscape 1024, iPad Pro 11" landscape 1194,
+   iPad Pro 12.9" landscape 1366, laptop 1280, laptop 1440, desktop 1920.
+   On every one of them:
+     - no text is cut off, covered or overlapping
+     - all four action buttons sit on one line and are clickable (4 of 4)
+     - all three period tabs are clickable (3 of 3)
+     - member names are readable (15.11:1 in Night, 12.2:1 in Light)
+     - the page itself never scrolls sideways
+
+NOT AFFECTED
+   CSS plus one 4-line class marker in members-directory-print-v1.js. No member
+   data, records or saved information were touched. No SQL was involved. Every
+   new rule is scoped to the Member Directory. Printing is unchanged. The
+   compact "cards" table mode used on phones is byte-for-byte unchanged. Other
+   screens (Dashboard, Attendance, Duty Hours and the rest) are unaffected.
+
+Files changed: lso-appearance-theme-v101.css, members-directory-print-v1.js,
+index.html (cache-busting only).
