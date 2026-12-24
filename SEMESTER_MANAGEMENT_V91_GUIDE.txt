@@ -1466,3 +1466,68 @@ stored member data was overwritten.
 
 Files changed: index.html, app-member-information-v5.js,
 lso-appearance-theme-v101.css. No SQL and no data migration were involved.
+
+V108 — MEMBER DIRECTORY TABLE FITS AND SCROLLS PROPERLY (2026-11-24)
+-------------------------------------------------------------------
+Reported: "Members - Member Directory - Membership Period/s Tab. The tab is
+fixed as non-scrollable. So I need to scroll on the side of it just to scroll
+it. Make the table fit and scrollable, and not just a scattered one-line table."
+
+WHAT WAS WRONG (measured on the real page before the fix)
+The Member Directory table was hard-coded to a minimum width of 1470px, and its
+ten columns had fixed pixel widths that added up to 1522px. Because the table
+used "table-layout: fixed", it was 1522px wide on EVERY screen, no matter how
+much room it actually had. The visible panel was much narrower, so the right
+hand columns were simply cut off and invisible:
+
+    screen      visible panel     hidden past the edge
+    1920px         1508px              14px
+    1600px         1190px             332px
+    1440px         1037px             485px
+    1366px          974px             548px
+    1280px          892px             630px
+
+That meant Stage / Period, Status, Record and the View / Edit / Delete buttons
+could not be seen at all. The table's own scrollbar was at the BOTTOM of a very
+tall table, so the only way to reach those columns was to scroll sideways from
+the browser edge.
+
+There were also two smaller faults: the header "Orchestra Section" was itself
+cut off to "ORCHESTRA SECTIO", and rows were 88px tall with wide gaps between
+columns, which is what made the list look scattered.
+
+WHAT WAS CHANGED
+1. The table now FITS the space it is given. Its columns are proportional
+   (percentages) instead of fixed pixels, so it always matches the panel width.
+   The minimum width dropped from 1470px to 1120px, so it only needs to scroll
+   on genuinely narrow windows.
+2. The table is properly scrollable inside its own frame. The frame now has a
+   bounded height, so the scrollbar is ALWAYS visible at the bottom of the table
+   instead of being hundreds of pixels below the fold. A long list scrolls
+   inside the table, not through the whole page.
+3. Column headers stay visible while scrolling down (sticky header).
+4. The Membership ID column stays pinned on the left while scrolling sideways,
+   so you always know which member you are looking at.
+5. Visible, styled scrollbars so it is obvious the table can be scrolled.
+6. Compact, tidy rows (88px -> 65px). Long names and emails shorten with "..."
+   instead of pushing the row taller, and headers wrap between words
+   ("ORCHESTRA" / "SECTION") instead of being cut off or split mid-word.
+
+RESULT (measured on the same page after the fix)
+    screen      hidden past the edge
+    1920px            0px   (fits completely, no scrolling at all)
+    1600px            0px   (fits completely, no scrolling at all)
+    1440px           83px   (was 485px)
+    1366px          146px   (was 548px)
+    1280px          228px   (was 630px)
+Where scrolling is still needed it now happens inside the table frame, with
+the scrollbar in plain view.
+
+NOT AFFECTED
+This change is CSS only and every rule is scoped to the Member Directory table.
+No member data, no records and no saved information were touched. Printing is
+unchanged (the new rules apply to the screen only). The compact "cards" table
+mode used on phones is unchanged. No SQL was involved.
+
+Files changed: lso-ui-bundle-v73.css, lso-appearance-theme-v101.css,
+members-directory-print-v1.css, index.html (cache-busting only).

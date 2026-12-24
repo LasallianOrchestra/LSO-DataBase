@@ -3140,20 +3140,25 @@ body[data-access-mode="read-only"] .account-copy #currentAccountRole { color: #f
 
 #membersView .members-directory-table {
   width: 100%;
-  min-width: 1420px;
+  /* V108 — was min-width:1420px, which forced the table far wider than its
+     own frame on every normal screen. The table now FITS the space it is
+     given (percentage columns) and only scrolls below a sensible floor. */
+  min-width: 1120px;
   table-layout: fixed;
 }
 
-#membersView .members-directory-table col.col-membership-id { width: 140px; }
-#membersView .members-directory-table col.col-member { width: 265px; }
-#membersView .members-directory-table col.col-student { width: 130px; }
-#membersView .members-directory-table col.col-section { width: 145px; }
-#membersView .members-directory-table col.col-instrument { width: 130px; }
-#membersView .members-directory-table col.col-organization { width: 165px; }
-#membersView .members-directory-table col.col-stage { width: 185px; }
-#membersView .members-directory-table col.col-status { width: 95px; }
-#membersView .members-directory-table col.col-record { width: 85px; }
-#membersView .members-directory-table col.col-actions { width: 140px; }
+/* V108 — proportional columns. The old fixed pixel widths added up to 1522px,
+   so the table could never fit the panel and was always cut off on the right. */
+#membersView .members-directory-table col.col-membership-id { width: 11.5%; }
+#membersView .members-directory-table col.col-member { width: 19%; }
+#membersView .members-directory-table col.col-student { width: 9.5%; }
+#membersView .members-directory-table col.col-section { width: 11%; }
+#membersView .members-directory-table col.col-instrument { width: 10%; }
+#membersView .members-directory-table col.col-organization { width: 12.5%; }
+#membersView .members-directory-table col.col-stage { width: 11.5%; }
+#membersView .members-directory-table col.col-status { width: 7.5%; }
+#membersView .members-directory-table col.col-record { width: 6.5%; }
+#membersView .members-directory-table col.col-actions { width: 11%; }
 
 #membersView .members-directory-table th,
 #membersView .members-directory-table td {

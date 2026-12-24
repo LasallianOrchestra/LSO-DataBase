@@ -82,7 +82,9 @@
 /* ---- Checkbox selection column ---- */
 
 #membersView .members-directory-table {
-  min-width: 1470px;
+  /* V108 — was min-width:1470px. This sheet loads after the UI bundle, so it was
+     the declaration that actually kept the Member Directory table oversized. */
+  min-width: 1120px;
 }
 
 #membersView .members-directory-table col.col-print-select {
@@ -136,12 +138,13 @@
 /* ---- Per-row print button ---- */
 
 #membersView .members-directory-table col.col-actions {
-  width: 182px;
+  /* V108 — was a fixed 182px; proportional so the table can fit its frame. */
+  width: 11%;
 }
 
 #membersView .member-row-actions {
-  grid-template-columns: repeat(4, 38px);
-  min-width: 173px;
+  grid-template-columns: repeat(4, 32px);
+  min-width: 0;
 }
 
 #membersView .member-row-actions .table-action.print-row-action {
