@@ -5,12 +5,32 @@
   const ACTIVITY_KEY = 'lso_activity_log_v2';
   const TRAINER_COUNT = 1;
   const CIVIL_OPTIONS = ['', 'Single', 'Married', 'Widowed', 'Separated', 'Other'];
+  // V110 — Table 3 (Summary of Members on Leave): Purpose of Filing LOA is now a
+  // dropdown. Choosing OTHER reveals a free-text box. Any wording already saved
+  // on an existing row is kept and shown in that box, so nothing is lost.
+  const LOA_PURPOSE_OPTIONS = ['', 'ACADEMIC', 'OTHER'];
+  // V110 — LOA Until is now a dropdown of the two semesters. A previously
+  // typed value is kept as its own extra option so no saved data is replaced.
+  const LOA_UNTIL_OPTIONS = ['', '1st Semester', '2nd Semester'];
   const el = (id) => document.getElementById(id);
   const qsa = (selector, root = document) => [...root.querySelectorAll(selector)];
 
   let state = loadState();
   let activeReportKey = currentMonthKey();
   let activeTab = 'setup';
+  // V110 — Report Archive calendar view state (presentation only, never saved
+  // into the report data).
+  let archiveCalendarMonth = '';      // 'YYYY-MM' shown in the calendar
+  let archiveSelectedDate = '';       // 'YYYY-MM-DD' the user clicked
+  let archiveSelectedId = '';         // archive entry currently opened
+  // V110 — SAVE DRAFT must never wipe what the user typed. These track which of
+  // the setup fields the user actually edited themselves, so an input that was
+  // simply never filled in on screen can never blank out a value that is
+  // already stored.
+  const monthlyEditedFields = new Set();      // the user has typed in this box at some point
+  const monthlyDirtyFields = new Set();       // typed in, not yet safely stored
+  const monthlyClearedByUser = new Set();     // the user deliberately emptied this box
+
   let previewUrl = '';
   let saveTimer = null;
   let lastLocalSaveAt = 0;
@@ -246,6 +266,9 @@
       return false;
     }
     window.dispatchEvent(new CustomEvent('lso:monthly-report-changed', { detail: { key: activeReportKey, source: 'local-editor' } }));
+    // V110 — everything on screen is now safely stored, so the boxes are no
+    // longer "in the middle of being typed".
+    monthlyDirtyFields.clear();
     if (!quiet) status('Draft saved. You can continue typing.', 'saved');
     return true;
   }
@@ -449,13 +472,16 @@
 
   function renderReportFields() {
     reportField('monthlyReportMonth', 'month');
-    reportField('monthlyReportDate', 'asOfDate');
-    reportField('monthlyReportSemester', 'semester');
-    reportField('monthlyReportAcademicYear', 'academicYear');
-    reportField('monthlyReportPreparedBy', 'preparedBy');
-    reportField('monthlyReportPreparedTitle', 'preparedTitle');
-    reportField('monthlyReportNotedBy', 'notedBy');
-    reportField('monthlyReportNotedTitle', 'notedTitle');
+    // V110 — never stomp on a box the user is still typing in. A refresh from
+    // the cloud, a member change or a re-open of the view used to throw away
+    // whatever had just been typed before the half-second autosave landed.
+    Object.keys(REPORT_FIELD_MAP).forEach((id) => {
+      if (monthlyDirtyFields.has(id) && monthlyEditorFocused()) return;
+      reportField(id, REPORT_FIELD_MAP[id]);
+      monthlyDirtyFields.delete(id);
+      monthlyEditedFields.delete(id);
+      monthlyClearedByUser.delete(id);
+    });
   }
 
   function percent(count, total) {
@@ -561,6 +587,24 @@
     toast(added ? `${added} Leave record${added === 1 ? '' : 's'} added from member profiles.` : 'Leave table is already synchronized with member records.');
   }
 
+  // V110 — helpers that keep previously saved wording intact.
+  function loaPurposeParts(row) {
+    const saved = String(row?.purpose || '').trim();
+    if (!saved) return { choice: '', other: '' };
+    if (saved.toUpperCase() === 'ACADEMIC') return { choice: 'ACADEMIC', other: '' };
+    if (saved.toUpperCase() === 'OTHER') return { choice: 'OTHER', other: '' };
+    // anything else that was typed before is preserved and shown under OTHER
+    return { choice: 'OTHER', other: saved };
+  }
+
+  function loaUntilChoice(row) {
+    const saved = String(row?.until || '').trim();
+    if (!saved) return { choice: '', legacy: '' };
+    const match = LOA_UNTIL_OPTIONS.find((option) => option && option.toLowerCase() === saved.toLowerCase());
+    if (match) return { choice: match, legacy: '' };
+    return { choice: saved, legacy: saved };   // keep the old wording as its own option
+  }
+
   function renderLoa() {
     const body = el('monthlyLoaBody');
     const count = el('monthlyLoaCount');
@@ -568,12 +612,22 @@
     if (count) count.textContent = loaRows().length;
     body.innerHTML = loaRows().length ? loaRows().map((row) => {
       const member = memberById(row.memberId);
+      const purpose = loaPurposeParts(row);
+      const until = loaUntilChoice(row);
+      const purposeOptions = LOA_PURPOSE_OPTIONS.map((option) =>
+        `<option value="${safeText(option)}" ${option === purpose.choice ? 'selected' : ''}>${safeText(option || 'Select purpose')}</option>`).join('');
+      const untilOptions = LOA_UNTIL_OPTIONS.map((option) =>
+        `<option value="${safeText(option)}" ${option === until.choice ? 'selected' : ''}>${safeText(option || 'Select semester')}</option>`).join('')
+        + (until.legacy ? `<option value="${safeText(until.legacy)}" selected>${safeText(until.legacy)} (saved)</option>` : '');
       return `<tr data-monthly-loa-row="${safeText(row.id)}">
         <td><select data-monthly-edit data-monthly-loa-field="memberId">${selectedMemberOptions(row.memberId)}</select></td>
         <td>${safeText(member?.course || row.course || '—')}</td>
         <td>${safeText(member?.yearLevel || row.year || '—')}</td>
-        <td><textarea data-monthly-edit data-monthly-loa-field="purpose" placeholder="Purpose of filing LOA">${safeText(row.purpose || '')}</textarea></td>
-        <td><input data-monthly-edit data-monthly-loa-field="until" value="${safeText(row.until || '')}" placeholder="e.g., Second Semester"/></td>
+        <td class="monthly-loa-purpose-cell">
+          <select data-monthly-edit data-monthly-loa-field="purposeChoice" aria-label="Purpose of filing LOA">${purposeOptions}</select>
+          <input class="monthly-loa-purpose-other ${purpose.choice === 'OTHER' ? '' : 'hidden'}" data-monthly-edit data-monthly-loa-field="purposeOther" value="${safeText(purpose.other)}" placeholder="Please specify the purpose" aria-label="Specify the purpose of filing LOA"/>
+        </td>
+        <td><select data-monthly-edit data-monthly-loa-field="until" aria-label="LOA until">${untilOptions}</select></td>
         <td><button class="monthly-row-delete" data-monthly-write data-monthly-delete-loa="${safeText(row.id)}" type="button" aria-label="Delete Leave row">×</button></td>
       </tr>`;
     }).join('') : '<tr><td colspan="6" class="monthly-empty-row">No Members on Leave recorded for this report.</td></tr>';
@@ -687,20 +741,41 @@
     window.LSOPermissions?.apply?.();
   }
 
+  const REPORT_FIELD_MAP = {
+    monthlyReportDate: 'asOfDate',
+    monthlyReportSemester: 'semester',
+    monthlyReportAcademicYear: 'academicYear',
+    monthlyReportPreparedBy: 'preparedBy',
+    monthlyReportPreparedTitle: 'preparedTitle',
+    monthlyReportNotedBy: 'notedBy',
+    monthlyReportNotedTitle: 'notedTitle'
+  };
+
+  // V110 — FIXED: clicking Save Draft used to write the value of every setup box
+  // straight into the report, even when that box was empty on screen. That is how
+  // already-saved wording could be erased by a single Save Draft click.
+  // A stored value is now only ever replaced when the box actually has something
+  // in it, or when the user personally cleared that specific box themselves.
   function updateReportFromFields() {
     const report = currentReport();
-    const mapping = {
-      monthlyReportDate: 'asOfDate',
-      monthlyReportSemester: 'semester',
-      monthlyReportAcademicYear: 'academicYear',
-      monthlyReportPreparedBy: 'preparedBy',
-      monthlyReportPreparedTitle: 'preparedTitle',
-      monthlyReportNotedBy: 'notedBy',
-      monthlyReportNotedTitle: 'notedTitle'
-    };
-    Object.entries(mapping).forEach(([id, key]) => { if (el(id)) report[key] = el(id).value.trim(); });
-    delete report.approvedBy;
-    delete report.approvedTitle;
+    Object.entries(REPORT_FIELD_MAP).forEach(([id, key]) => {
+      const input = el(id);
+      if (!input) return;
+      const typed = String(input.value || '').trim();
+      const stored = String(report[key] == null ? '' : report[key]).trim();
+      if (typed) { report[key] = typed; return; }
+      // The box is empty. Only clear the stored value when the user personally
+      // emptied THIS box themselves — an input that is merely blank on screen
+      // (re-render, other tab, cloud refresh) must never wipe saved wording.
+      if (!stored) { report[key] = typed; return; }
+      if (monthlyClearedByUser.has(id)) {
+        report[key] = '';
+        monthlyClearedByUser.delete(id);
+      }
+    });
+    // Older builds kept approvedBy/approvedTitle. They are left alone now — the
+    // user asked that saved information never be deleted behind their back.
+    return report;
   }
 
   function handleMonthChange(value) {
@@ -754,6 +829,33 @@
       const rowId = rowElement.dataset[rowDataset];
       const row = report[collection].find((item) => item.id === rowId);
       if (!row) return false;
+      // V110 — Table 3 Purpose is now a dropdown (ACADEMIC / OTHER) plus a
+      // free-text box for OTHER. Both are folded back into the single saved
+      // `purpose` value, so the stored shape of the report does not change and
+      // wording that was typed before this update is never lost.
+      if (field === 'purposeChoice') {
+        const choice = String(target.value || '');
+        const parts = loaPurposeParts(row);
+        if (choice === 'OTHER') {
+          row.purpose = parts.other || (String(row.purpose || '').trim().toUpperCase() === 'OTHER' ? 'OTHER' : '');
+        } else {
+          row.purpose = choice;
+        }
+        const otherBox = rowElement.querySelector('[data-monthly-loa-field="purposeOther"]');
+        if (otherBox) {
+          otherBox.classList.toggle('hidden', choice !== 'OTHER');
+          if (choice === 'OTHER' && !otherBox.value && parts.other) otherBox.value = parts.other;
+          if (choice === 'OTHER' && eventType === 'change') otherBox.focus();
+        }
+        queueSave();
+        return true;
+      }
+      if (field === 'purposeOther') {
+        const text = String(target.value || '').trim();
+        row.purpose = text;                    // the free text IS the saved purpose
+        queueSave();
+        return true;
+      }
       row[field] = target.value;
       if (field === 'memberId') {
         const member = memberById(target.value);
@@ -793,6 +895,36 @@
     saveState({ quiet: true });
     renderManpowerRoster();
     toast(`${updated} blank Civil Status field${updated === 1 ? '' : 's'} set to Single.`);
+  }
+
+  // V110 — Civil Status "Add to All".
+  // Whatever the user types in the Civil Status value box is copied into every
+  // BLANK Civil Status in this report. Anything already filled in is left
+  // exactly as it is, and every row can still be corrected by hand afterwards
+  // and saved with a value of its own.
+  function fillBlankCivilWithValue() {
+    if (!canModify()) return toast('Administrator or Membership access is required to update Civil Status.', true);
+    const box = el('monthlyCivilFillValue');
+    const value = String(box?.value || '').trim();
+    if (!value) {
+      toast('Type a Civil Status first (for example: Single), then choose Add to All.', true);
+      box?.focus();
+      return;
+    }
+    let updated = 0;
+    let kept = 0;
+    reportRoster().forEach((member) => {
+      if (String(civilStatus(member) || '').trim()) { kept += 1; return; }   // never overwrite an existing value
+      state.civilStatusByMember[member.id] = value;
+      updated += 1;
+    });
+    saveState({ quiet: true });
+    renderManpowerRoster();
+    if (!updated) {
+      toast(`Nothing was blank — ${kept} Civil Status entr${kept === 1 ? 'y is' : 'ies are'} already filled in. Existing values were not changed.`);
+      return;
+    }
+    toast(`${updated} blank Civil Status field${updated === 1 ? '' : 's'} set to ${value}. You can still correct any row by hand.`);
   }
 
   function clearPreview() {
@@ -1367,6 +1499,11 @@
       generatedAt: createdAt,
       generatedBy: archiveActor(),
       source,
+      // V110 — remember separately WHEN the report was finalized and WHEN the
+      // finalized PDF was downloaded, so the Report Archive calendar can show
+      // both. These are new fields added alongside the existing ones.
+      finalizedAt: String(source || '').toLowerCase().includes('finaliz') ? createdAt : (report.finalizedAt || ''),
+      downloadedAt: String(source || '').toLowerCase().includes('download') ? createdAt : '',
       locked: report.workflowStatus === 'Finalized',
       lockedAt: report.workflowStatus === 'Finalized' ? createdAt : '',
       lockedBy: report.workflowStatus === 'Finalized' ? archiveActor() : '',
@@ -1378,6 +1515,16 @@
       }
     };
     state.archives = Array.isArray(state.archives) ? state.archives : [];
+    // V110 — when the same finalized document is later downloaded (or the other
+    // way round) stamp the missing time onto the existing matching record too.
+    // This only ADDS a timestamp that was never recorded; nothing is replaced.
+    const eventTimes = archiveEventTimes(entry);
+    state.archives.forEach((existing) => {
+      if (existing.month !== entry.month) return;
+      if (Number(existing.revision || 0) !== Number(entry.revision || 0)) return;
+      if (eventTimes.downloadedAt && !existing.downloadedAt) existing.downloadedAt = eventTimes.downloadedAt;
+      if (eventTimes.finalizedAt && !existing.finalizedAt) existing.finalizedAt = eventTimes.finalizedAt;
+    });
     state.archives.unshift(entry);
     state.archives = state.archives.slice(0, 180);
     saveArchiveState();
@@ -1422,8 +1569,270 @@
     const statusFilter = el('monthlyArchiveStatusFilter')?.value || '';
     return (Array.isArray(state.archives) ? state.archives : [])
       .filter((entry) => !statusFilter || (statusFilter === 'locked' ? entry.locked : !entry.locked))
-      .filter((entry) => !search || normalize(`${entry.month} ${entry.semester} ${entry.academicYear} ${entry.generatedBy} ${entry.source}`).includes(search))
+      // V110 — the archive is browsed as a calendar now, so typing a month name
+      // ("November") has to find the same record as typing "2026-11". Only the
+      // matching is widened; no archived record is changed or hidden.
+      .filter((entry) => !search || normalize(`${entry.month} ${monthLabel(entry.month)} ${dateLabel(entry.generatedAt, { short: true })} ${entry.semester} ${entry.academicYear} ${entry.generatedBy} ${entry.source}`).includes(search))
       .sort((a, b) => String(b.generatedAt || '').localeCompare(String(a.generatedAt || '')));
+  }
+
+  // ---------------------------------------------------------------------------
+  // V110 — REPORT ARCHIVE CALENDAR
+  // The Generated Report History is shown as a calendar instead of a plain list.
+  // Nothing stored is rewritten: the finalize time and the PDF download time are
+  // read from what each archive entry already carries, with a safe fallback for
+  // entries created before this update.
+  // ---------------------------------------------------------------------------
+  function archiveEventTimes(entry) {
+    const source = String(entry?.source || '').toLowerCase();
+    const generatedAt = String(entry?.generatedAt || '');
+    const snapshotReport = entry?.snapshot?.report || {};
+    let finalizedAt = String(entry?.finalizedAt || '');
+    let downloadedAt = String(entry?.downloadedAt || '');
+    if (!finalizedAt) {
+      if (source.includes('finaliz')) finalizedAt = generatedAt;
+      else if (snapshotReport.finalizedAt) finalizedAt = String(snapshotReport.finalizedAt);
+      else if (entry?.locked && entry?.lockedAt) finalizedAt = String(entry.lockedAt);
+    }
+    if (!downloadedAt && source.includes('download')) downloadedAt = generatedAt;
+    return { finalizedAt, downloadedAt };
+  }
+
+  function archiveDayKey(value) {
+    const date = new Date(String(value || '').length === 10 ? `${value}T00:00:00` : value);
+    if (Number.isNaN(date.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  }
+
+  function archiveTimeLabel(value) {
+    if (!value) return '—';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value);
+    return new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2-digit', hour12: true }).format(date);
+  }
+
+  function archiveStampLabel(value) {
+    if (!value) return 'Not recorded';
+    return `${dateLabel(value, { short: true })} • ${archiveTimeLabel(value)}`;
+  }
+
+  // Group the (already filtered) archive entries onto the days they happened.
+  function archiveEventsByDay(entries) {
+    const byDay = new Map();
+    const push = (dayKey, item) => {
+      if (!dayKey) return;
+      if (!byDay.has(dayKey)) byDay.set(dayKey, []);
+      byDay.get(dayKey).push(item);
+    };
+    entries.forEach((entry) => {
+      const times = archiveEventTimes(entry);
+      const seen = new Set();
+      if (times.finalizedAt) {
+        const day = archiveDayKey(times.finalizedAt);
+        push(day, { entry, kind: 'finalized', at: times.finalizedAt });
+        seen.add(`${day}|finalized`);
+      }
+      if (times.downloadedAt) {
+        const day = archiveDayKey(times.downloadedAt);
+        push(day, { entry, kind: 'downloaded', at: times.downloadedAt });
+        seen.add(`${day}|downloaded`);
+      }
+      if (!times.finalizedAt && !times.downloadedAt && entry.generatedAt) {
+        push(archiveDayKey(entry.generatedAt), { entry, kind: 'generated', at: entry.generatedAt });
+      }
+    });
+    return byDay;
+  }
+
+  function archiveMonthOfCurrentSelection(entries) {
+    if (/^\d{4}-\d{2}$/.test(archiveCalendarMonth)) return archiveCalendarMonth;
+    const first = entries[0];
+    const times = first ? archiveEventTimes(first) : {};
+    const anchor = times.finalizedAt || times.downloadedAt || first?.generatedAt || new Date().toISOString();
+    const day = archiveDayKey(anchor) || today();
+    return day.slice(0, 7);
+  }
+
+  function shiftArchiveMonth(monthKey, delta) {
+    const [year, month] = monthKey.split('-').map(Number);
+    const date = new Date(year, month - 1 + delta, 1);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}`;
+  }
+
+  function renderArchiveCalendar(entries) {
+    let monthKey = archiveMonthOfCurrentSelection(entries);
+    // V110 — if what is on screen holds nothing for the month being shown (for
+    // example right after a search or a filter), move the calendar to the month
+    // of the newest matching record, so the result is actually visible.
+    const byDayCheck = archiveEventsByDay(entries);
+    const hasInMonth = [...byDayCheck.keys()].some((day) => day.startsWith(`${monthKey}-`));
+    if (!hasInMonth && entries.length) {
+      const first = entries[0];
+      const times = archiveEventTimes(first);
+      const anchor = times.finalizedAt || times.downloadedAt || first.generatedAt || '';
+      const day = archiveDayKey(anchor);
+      if (day) { monthKey = day.slice(0, 7); archiveSelectedDate = ''; }
+    }
+    archiveCalendarMonth = monthKey;
+    const [year, month] = monthKey.split('-').map(Number);
+    const byDay = archiveEventsByDay(entries);
+    const firstWeekday = new Date(year, month - 1, 1).getDay();
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const todayKey = archiveDayKey(today());
+    const weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    // Which days in THIS month carry something?
+    const monthPrefix = `${monthKey}-`;
+    const monthDays = [...byDay.keys()].filter((day) => day.startsWith(monthPrefix)).sort();
+    if (archiveSelectedDate && !archiveSelectedDate.startsWith(monthPrefix)) archiveSelectedDate = '';
+    if (!archiveSelectedDate && monthDays.length) archiveSelectedDate = monthDays[monthDays.length - 1];
+
+    const cells = [];
+    for (let i = 0; i < firstWeekday; i += 1) cells.push('<div class="monthly-archive-cal-cell is-blank" aria-hidden="true"></div>');
+    for (let dayNumber = 1; dayNumber <= daysInMonth; dayNumber += 1) {
+      const pad = (n) => String(n).padStart(2, '0');
+      const dayKey = `${monthKey}-${pad(dayNumber)}`;
+      const items = byDay.get(dayKey) || [];
+      const kinds = new Set(items.map((item) => item.kind));
+      const classes = ['monthly-archive-cal-cell'];
+      if (items.length) classes.push('has-event');
+      if (dayKey === todayKey) classes.push('is-today');
+      if (dayKey === archiveSelectedDate) classes.push('is-selected');
+      const marks = [
+        kinds.has('finalized') ? '<i class="monthly-archive-dot is-finalized" title="Finalize Report"></i>' : '',
+        kinds.has('downloaded') ? '<i class="monthly-archive-dot is-downloaded" title="Download Monthly Report PDF"></i>' : '',
+        kinds.has('generated') && !kinds.has('finalized') && !kinds.has('downloaded') ? '<i class="monthly-archive-dot is-generated" title="Archived"></i>' : ''
+      ].join('');
+      cells.push(`<button class="${classes.join(' ')}" type="button" data-monthly-archive-day="${dayKey}"${items.length ? '' : ' disabled'} aria-label="${safeText(dateLabel(dayKey))}${items.length ? `, ${items.length} record${items.length === 1 ? '' : 's'}` : ', no archived report'}">
+        <span class="monthly-archive-cal-number">${dayNumber}</span>
+        <span class="monthly-archive-dots">${marks}</span>
+      </button>`);
+    }
+
+    const selectedItems = archiveSelectedDate ? (byDay.get(archiveSelectedDate) || []) : [];
+    const detail = renderArchiveDayDetail(archiveSelectedDate, selectedItems);
+
+    return `<div class="monthly-archive-calendar">
+      <div class="monthly-archive-cal-head">
+        <div class="monthly-archive-cal-nav">
+          <button class="button button-secondary monthly-archive-cal-btn" type="button" data-monthly-archive-month-step="-1" aria-label="Previous month">‹</button>
+          <strong>${safeText(monthLabel(monthKey))}</strong>
+          <button class="button button-secondary monthly-archive-cal-btn" type="button" data-monthly-archive-month-step="1" aria-label="Next month">›</button>
+        </div>
+        <div class="monthly-archive-cal-legend">
+          <span><i class="monthly-archive-dot is-finalized"></i>Finalize Report</span>
+          <span><i class="monthly-archive-dot is-downloaded"></i>Download Monthly Report PDF</span>
+          <button class="button button-secondary monthly-archive-cal-btn" type="button" data-monthly-archive-month-today="1">This month</button>
+        </div>
+      </div>
+      <div class="monthly-archive-cal-grid">
+        ${weekdayNames.map((name) => `<div class="monthly-archive-cal-weekday">${name}</div>`).join('')}
+        ${cells.join('')}
+      </div>
+      ${detail}
+    </div>`;
+  }
+
+  function renderArchiveDayDetail(dayKey, items) {
+    if (!dayKey) {
+      return '<div class="monthly-archive-day-detail is-empty"><p>Select a highlighted date to see the archived Monthly Report, its file details, and a preview of the document.</p></div>';
+    }
+    if (!items.length) {
+      return `<div class="monthly-archive-day-detail is-empty"><p>No Monthly Report was finalized or downloaded on ${safeText(dateLabel(dayKey))}.</p></div>`;
+    }
+    // One block per archive entry involved on this date.
+    const grouped = new Map();
+    items.forEach((item) => {
+      const key = item.entry.id;
+      if (!grouped.has(key)) grouped.set(key, { entry: item.entry, kinds: new Set(), times: [] });
+      const bucket = grouped.get(key);
+      bucket.kinds.add(item.kind);
+      bucket.times.push(item.at);
+    });
+    const cards = [...grouped.values()].map(({ entry }) => {
+      const times = archiveEventTimes(entry);
+      const snapshot = entry.snapshot || {};
+      const counts = snapshot.comparativeCounts || {};
+      const report = snapshot.report || {};
+      const preview = renderArchiveDocumentPreview(entry);
+      return `<article class="monthly-archive-day-card ${entry.locked ? 'is-locked' : 'is-open'}">
+        <header class="monthly-archive-day-card-head">
+          <div>
+            <strong>${safeText(monthLabel(entry.month))} — ${safeText(entry.semester || 'Semester not recorded')}</strong>
+            <small>${safeText(entry.academicYear || 'Academic year not recorded')} • Revision ${safeText(entry.revision || 0)}</small>
+          </div>
+          <span class="badge ${entry.locked ? 'badge-green' : 'badge-gold'}">${entry.locked ? 'Locked Final Output' : 'Cross-checking'}</span>
+        </header>
+        <dl class="monthly-archive-times">
+          <div class="monthly-archive-time is-finalized"><dt>Finalize Report</dt><dd>${safeText(archiveStampLabel(times.finalizedAt))}</dd></div>
+          <div class="monthly-archive-time is-downloaded"><dt>Download Monthly Report PDF</dt><dd>${safeText(archiveStampLabel(times.downloadedAt))}</dd></div>
+        </dl>
+        <dl class="monthly-archive-file-info">
+          <div><dt>Report month</dt><dd>${safeText(monthLabel(entry.month))}</dd></div>
+          <div><dt>Generated by</dt><dd>${safeText(entry.generatedBy || 'Authorized user')}</dd></div>
+          <div><dt>Source</dt><dd>${safeText(entry.source || 'Generated PDF')}</dd></div>
+          <div><dt>As of date</dt><dd>${safeText(report.asOfDate ? dateLabel(report.asOfDate, { short: true }) : '—')}</dd></div>
+          <div><dt>Prepared by</dt><dd>${safeText(report.preparedBy || '—')}</dd></div>
+          <div><dt>Noted by</dt><dd>${safeText(report.notedBy || '—')}</dd></div>
+          <div><dt>Total complement</dt><dd>${safeText(counts.total ?? 0)}</dd></div>
+          <div><dt>Officers / Members / Trainees</dt><dd>${safeText(counts.officer ?? 0)} / ${safeText(counts.member ?? 0)} / ${safeText(counts.trainee ?? 0)}</dd></div>
+          <div><dt>Members on leave</dt><dd>${safeText((report.loaRows || []).length)}</dd></div>
+          <div><dt>On-the-job training</dt><dd>${safeText((report.ojtRows || []).length)}</dd></div>
+        </dl>
+        <div class="monthly-archive-day-actions">
+          <button class="button button-primary" type="button" data-monthly-archive-preview="${safeText(entry.id)}">Preview Document</button>
+          <button class="button button-secondary" type="button" data-monthly-archive-download="${safeText(entry.id)}">Download Archived PDF</button>
+          <button class="button button-secondary" type="button" data-monthly-archive-open="${safeText(entry.id)}">Open Source Month</button>
+          ${canControlArchive() ? `<button class="button button-secondary" type="button" data-monthly-archive-lock="${safeText(entry.id)}">${entry.locked ? 'Unlock Archive' : 'Lock Final Output'}</button>
+          <button class="button button-danger" type="button" data-monthly-archive-delete="${safeText(entry.id)}">Delete Archive</button>` : ''}
+        </div>
+        ${preview}
+      </article>`;
+    }).join('');
+    return `<div class="monthly-archive-day-detail">
+      <h4>${safeText(dateLabel(dayKey))}</h4>
+      ${cards}
+    </div>`;
+  }
+
+  // A readable preview of the archived document, built from its own frozen
+  // snapshot. It never touches the live report data.
+  function renderArchiveDocumentPreview(entry) {
+    const open = archiveSelectedId === entry.id;
+    const snapshot = entry.snapshot || {};
+    const report = snapshot.report || {};
+    const counts = snapshot.comparativeCounts || {};
+    const roster = Array.isArray(snapshot.roster) ? snapshot.roster : [];
+    const civil = snapshot.civilStatusByMember || {};
+    const loa = Array.isArray(report.loaRows) ? report.loaRows : [];
+    const ojt = Array.isArray(report.ojtRows) ? report.ojtRows : [];
+    const nameOf = (row) => {
+      const member = roster.find((item) => item.id === row.memberId);
+      return member?.fullName || row.name || '—';
+    };
+    const loaLine = (row) => `${nameOf(row)}${row.purpose ? ` — ${row.purpose}` : ''}${row.until ? ` (until ${row.until})` : ''}`;
+    return `<div class="monthly-archive-preview ${open ? 'is-open' : ''}" data-monthly-archive-preview-pane="${safeText(entry.id)}">
+      <div class="monthly-archive-preview-paper">
+        <p class="monthly-archive-preview-eyebrow">De La Salle – College of Saint Benilde</p>
+        <h5>${safeText(monthLabel(entry.month))} Monthly Report</h5>
+        <p class="monthly-archive-preview-sub">${safeText(entry.semester || '—')} • ${safeText(entry.academicYear || '—')}</p>
+        <table class="monthly-archive-preview-table">
+          <tbody>
+            <tr><th>As of</th><td>${safeText(report.asOfDate ? dateLabel(report.asOfDate, { short: true }) : '—')}</td></tr>
+            <tr><th>Prepared by</th><td>${safeText(report.preparedBy || '—')}${report.preparedTitle ? `, ${safeText(report.preparedTitle)}` : ''}</td></tr>
+            <tr><th>Noted by</th><td>${safeText(report.notedBy || '—')}${report.notedTitle ? `, ${safeText(report.notedTitle)}` : ''}</td></tr>
+            <tr><th>Total manpower complement</th><td>${safeText(counts.total ?? 0)}</td></tr>
+            <tr><th>Officers / Members / Trainees</th><td>${safeText(counts.officer ?? 0)} / ${safeText(counts.member ?? 0)} / ${safeText(counts.trainee ?? 0)}</td></tr>
+            <tr><th>Members on leave</th><td>${loa.length ? safeText(loa.map(loaLine).join('; ')) : 'None recorded'}</td></tr>
+            <tr><th>On-the-job training</th><td>${ojt.length ? safeText(ojt.map(nameOf).join('; ')) : 'None recorded'}</td></tr>
+            <tr><th>Civil status entries</th><td>${safeText(Object.values(civil).filter(Boolean).length)}</td></tr>
+          </tbody>
+        </table>
+        <p class="monthly-archive-preview-foot">Archived copy • Revision ${safeText(entry.revision || 0)} • ${safeText(entry.source || 'Generated PDF')}</p>
+      </div>
+    </div>`;
   }
 
   function renderArchive() {
@@ -1432,17 +1841,14 @@
     const rows = archiveEntries();
     const count = el('monthlyReportArchiveCount');
     if (count) count.textContent = `${rows.length} archived output${rows.length === 1 ? '' : 's'}`;
-    container.innerHTML = rows.length ? rows.map((entry) => {
-      const counts = entry.snapshot?.comparativeCounts || {};
-      const report = entry.snapshot?.report || {};
-      const controls = canControlArchive() ? `<button class="button button-secondary" data-monthly-archive-lock="${safeText(entry.id)}" type="button">${entry.locked ? 'Unlock Archive' : 'Lock Final Output'}</button><button class="button button-danger" data-monthly-archive-delete="${safeText(entry.id)}" type="button">Delete Archive</button>` : '';
-      return `<article class="monthly-archive-card ${entry.locked ? 'is-locked' : 'is-open'}">
-        <div class="monthly-archive-card-header"><div><span>${safeText(monthLabel(entry.month))}</span><strong>${safeText(entry.semester || 'Semester not recorded')} • ${safeText(entry.academicYear || 'Academic year not recorded')}</strong><small>Generated ${safeText(dateLabel(entry.generatedAt, { short: true }))} by ${safeText(entry.generatedBy || 'Authorized user')} • Revision ${safeText(entry.revision || 0)}</small></div><span class="badge ${entry.locked ? 'badge-green' : 'badge-gold'}">${entry.locked ? 'Locked Final Output' : 'Cross-checking'}</span></div>
-        <div class="monthly-archive-metrics"><div><span>Total Complement</span><strong>${safeText(counts.total ?? entry.snapshot?.roster?.length ?? 0)}</strong></div><div><span>Official</span><strong>${safeText((counts.officer || 0) + (counts.member || 0))}</strong></div><div><span>Trainee / Probationary</span><strong>${safeText(counts.trainee || 0)}</strong></div><div><span>Workflow</span><strong>${safeText(entry.workflowStatus || report.workflowStatus || 'Draft')}</strong></div></div>
-        <details class="monthly-archive-snapshot"><summary>View archived filing summary</summary><div class="monthly-archive-detail-grid"><div><span>As-of Date</span><strong>${safeText(dateLabel(report.asOfDate))}</strong></div><div><span>Prepared By</span><strong>${safeText(report.preparedBy || '—')}</strong></div><div><span>Noted By</span><strong>${safeText(report.notedBy || '—')}</strong></div><div><span>Source</span><strong>${safeText(entry.source || 'Generated report')}</strong></div><div><span>Leave Rows</span><strong>${safeText(report.loaRows?.length || 0)}</strong></div><div><span>Trainee Filing Rows</span><strong>${safeText(report.traineeRows?.length || 0)}</strong></div></div></details>
-        <div class="monthly-archive-actions"><button class="button button-primary" data-monthly-archive-download="${safeText(entry.id)}" type="button">Download Archived PDF</button><button class="button button-secondary" data-monthly-archive-open="${safeText(entry.id)}" type="button">Open Source Month</button>${controls}</div>
-      </article>`;
-    }).join('') : '<div class="monthly-archive-empty"><span>ARCHIVE</span><strong>No generated Monthly Reports are archived yet.</strong><p>Each PDF download and report finalization will create a cross-checking record here.</p></div>';
+    // V110 — Generated Report History is now a calendar instead of a list.
+    // The archived records themselves are untouched; only the way they are shown
+    // has changed. Search and the status filter still apply exactly as before.
+    if (!rows.length) {
+      container.innerHTML = '<div class="monthly-archive-empty"><span>ARCHIVE</span><strong>No generated Monthly Reports are archived yet.</strong><p>Each PDF download and report finalization will appear on the calendar here.</p></div>';
+      return;
+    }
+    container.innerHTML = renderArchiveCalendar(rows);
   }
 
   function archiveById(id) {
@@ -1567,7 +1973,19 @@ Continue deleting ${monthLabel(entry.month)}?`)) return;
 
     el('monthlyReportMonth')?.addEventListener('change', (event) => handleMonthChange(event.target.value));
     ['monthlyReportDate', 'monthlyReportSemester', 'monthlyReportAcademicYear', 'monthlyReportPreparedBy', 'monthlyReportPreparedTitle', 'monthlyReportNotedBy', 'monthlyReportNotedTitle']
-      .forEach((id) => el(id)?.addEventListener('input', () => { updateReportFromFields(); queueSave(); if (['monthlyReportSemester', 'monthlyReportAcademicYear'].includes(id)) renderTraineeFile(); }));
+      .forEach((id) => el(id)?.addEventListener('input', () => {
+        // V110 — remember that the USER changed this box, so clearing it on
+        // purpose is honoured, and a background refresh cannot wipe their typing.
+        monthlyEditedFields.add(id);
+        monthlyDirtyFields.add(id);
+        // V110 — an empty box only counts as "the user wants this erased" when
+        // the user themself just emptied it.
+        if (String(el(id)?.value || '').trim() === '') monthlyClearedByUser.add(id);
+        else monthlyClearedByUser.delete(id);
+        updateReportFromFields();
+        queueSave();
+        if (['monthlyReportSemester', 'monthlyReportAcademicYear'].includes(id)) renderTraineeFile();
+      }));
 
     el('monthlyReportSaveButton')?.addEventListener('click', () => { updateReportFromFields(); saveState(); });
     el('monthlyReportPreviewButton')?.addEventListener('click', previewPdf);
@@ -1576,6 +1994,8 @@ Continue deleting ${monthLabel(entry.month)}?`)) return;
     el('monthlyArchiveStatusFilter')?.addEventListener('change', renderArchive);
     el('monthlyManpowerSearch')?.addEventListener('input', renderManpowerRoster);
     el('monthlyFillBlankSingle')?.addEventListener('click', fillBlankCivilAsSingle);
+    el('monthlyCivilFillAll')?.addEventListener('click', fillBlankCivilWithValue);
+    el('monthlyCivilFillValue')?.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); fillBlankCivilWithValue(); } });
     el('monthlySyncLoa')?.addEventListener('click', syncLoaRows);
     el('monthlyAddLoa')?.addEventListener('click', () => addRow('loa'));
     el('monthlyAddOjt')?.addEventListener('click', () => addRow('ojt'));
@@ -1614,6 +2034,33 @@ Continue deleting ${monthLabel(entry.month)}?`)) return;
       if (target.dataset.monthlyArchiveOpen) openArchiveSource(target.dataset.monthlyArchiveOpen);
       if (target.dataset.monthlyArchiveLock) toggleArchiveLock(target.dataset.monthlyArchiveLock);
       if (target.dataset.monthlyArchiveDelete) deleteArchive(target.dataset.monthlyArchiveDelete);
+      // V110 — Report Archive calendar controls.
+      if (target.dataset.monthlyArchiveDay) {
+        archiveSelectedDate = target.dataset.monthlyArchiveDay;
+        archiveSelectedId = '';
+        renderArchive();
+        return;
+      }
+      if (target.dataset.monthlyArchiveMonthStep) {
+        archiveCalendarMonth = shiftArchiveMonth(archiveMonthOfCurrentSelection(archiveEntries()), Number(target.dataset.monthlyArchiveMonthStep));
+        archiveSelectedDate = '';
+        archiveSelectedId = '';
+        renderArchive();
+        return;
+      }
+      if (target.dataset.monthlyArchiveMonthToday) {
+        archiveCalendarMonth = String(today()).slice(0, 7);
+        archiveSelectedDate = '';
+        archiveSelectedId = '';
+        renderArchive();
+        return;
+      }
+      if (target.dataset.monthlyArchivePreview) {
+        const id = target.dataset.monthlyArchivePreview;
+        archiveSelectedId = archiveSelectedId === id ? '' : id;
+        renderArchive();
+        return;
+      }
     });
 
     document.querySelector('[data-view="monthlyReportView"]')?.addEventListener('click', () => window.LSORuntimeStability?.schedule?.('monthly-report', renderAll, 80, { viewId: 'monthlyReportView', force: true }));
