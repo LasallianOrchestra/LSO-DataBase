@@ -56,7 +56,7 @@
 <link href="apple-touch-icon.png?v=20260721-pwa-v1" rel="apple-touch-icon"/>
 <link href="manifest.webmanifest?v=20260814-system-refresh-v73" rel="manifest"/>
 <link href="lso-ui-bundle-v73.css?v=20261124-member-directory-table-v108" rel="stylesheet"/>
-<link href="lso-appearance-theme-v101.css?v=20261224-devices-alignment-v109" rel="stylesheet"/>
+<link href="lso-appearance-theme-v101.css?v=20261224-monthly-report-archive-v110" rel="stylesheet"/>
 <link href="members-directory-print-v1.css?v=20261124-member-directory-table-v108" rel="stylesheet"/>
 <style id="lso-login-color-critical-v6">
 .auth-card .auth-heading p:not(.eyebrow){color:#42584E!important;opacity:1!important;-webkit-text-fill-color:#42584E!important}.auth-card .auth-heading h2{color:#0B3D2E!important}.auth-card .field>span{color:#2F453B!important}.auth-card input::placeholder{color:#66736D!important;opacity:1!important}.auth-tab{color:#4F6259!important}.auth-tab.active{color:#0B3D2E!important}.auth-submit{color:#fff!important}
@@ -613,7 +613,7 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <article class="panel monthly-report-panel">
 <div class="panel-header stack-mobile">
 <div><p class="eyebrow">Continuous Numbering</p><h3>Manpower Complement</h3><p class="panel-subtitle">Official Members are listed first, followed by Trainees and Probationary Members. Rank is assigned automatically; Civil Status is fillable.</p></div>
-<div class="monthly-report-actions"><span class="monthly-count-pill" id="monthlyManpowerCount">0</span><button class="button button-secondary" data-monthly-write="" id="monthlyFillBlankSingle" type="button">Fill Blank as Single</button></div>
+<div class="monthly-report-actions"><span class="monthly-count-pill" id="monthlyManpowerCount">0</span><div class="monthly-civil-fill-group"><label class="monthly-civil-fill-field"><span>Civil Status value</span><input id="monthlyCivilFillValue" list="monthlyCivilFillOptions" placeholder="e.g., Single" autocomplete="off"/><datalist id="monthlyCivilFillOptions"><option value="Single"></option><option value="Married"></option><option value="Widowed"></option><option value="Separated"></option><option value="Other"></option></datalist></label><button class="button button-secondary" data-monthly-write="" id="monthlyCivilFillAll" type="button">Add to All</button><button class="button button-secondary" data-monthly-write="" id="monthlyFillBlankSingle" type="button">Fill Blank as Single</button></div></div>
 </div>
 <div class="monthly-search-row"><label class="field"><span>Search roster</span><input id="monthlyManpowerSearch" placeholder="Name, ID, course, year, or stage…" type="search"/></label><div class="monthly-inline-note"><span>ⓘ</span><div><strong>Rank automation</strong><br/>Executive Board records become OFFICER. Other Official Members become MEMBER.</div></div></div>
 <div class="monthly-table-wrap">
@@ -1371,7 +1371,7 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <script src="official-pdf-assets-v51.js?v=20260817-interview-pdf-fetch-fix-v76"></script>
 <script src="interview-manager-v5.js?v=20260817-interview-professional-form-v78"></script>
 <script src="monthly-report-template-data.js?v=20260726-portrait-print-v30"></script>
-<script src="monthly-report-print-v31.js?v=20261224-semester-sync-v97"></script>
+<script src="monthly-report-print-v31.js?v=20261224-monthly-report-archive-v110"></script>
 <script src="contract-template-data.js?v=20260718-contract-v3"></script>
 <script src="contract-maker-membership-v4.js?v=20260805-runtime-stability-v54"></script>
 

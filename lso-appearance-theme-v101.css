@@ -1976,3 +1976,419 @@ html[data-lso-theme="night"] #attendanceView .attendance-roster-scroll .attendan
     }
   }
 }
+
+/* ===========================================================================
+   V110 — OVERALL MONTHLY REPORT: Civil Status "Add to All", Leave & OJT
+   dropdowns, and the Report Archive calendar.
+   Everything below is scoped to #monthlyReportView, and the calendar rules are
+   further scoped to the Report Archive panel only, so nothing elsewhere in the
+   system is restyled.
+   =========================================================================== */
+
+/* --- 1. Manpower Complement: Civil Status "Add to All" -------------------- */
+#monthlyReportView .monthly-civil-fill-group {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+#monthlyReportView .monthly-civil-fill-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+#monthlyReportView .monthly-civil-fill-field > span {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--lso-text, #22312f);
+  opacity: .75;
+}
+#monthlyReportView .monthly-civil-fill-field input {
+  min-width: 150px;
+  padding: 9px 11px;
+  border: 1px solid var(--line, #d6dedb);
+  border-radius: 10px;
+  background: var(--panel, #fff);
+  color: var(--lso-text, #22312f);
+  font: inherit;
+  font-size: 13px;
+}
+#monthlyReportView .monthly-civil-fill-field input:focus-visible {
+  outline: 2px solid var(--green-500, #2f8f6d);
+  outline-offset: 1px;
+}
+
+/* --- 2. Leave & OJT, Table 3: purpose dropdown + "please specify" box ------ */
+/* V110 — Purpose of Filing LOA: the dropdown plus the "please specify" box.
+   The box always reserves its line (it is only made invisible, never removed)
+   so every row of Table 3 keeps exactly the same height, and the column stays
+   the same width it had before this update — no other column gets pushed out. */
+#monthlyReportView .monthly-loa-purpose-cell {
+  min-width: 150px;
+  width: 150px;
+}
+#monthlyReportView .monthly-loa-purpose-cell select,
+#monthlyReportView .monthly-loa-purpose-cell input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  box-sizing: border-box;
+  margin: 0;
+}
+#monthlyReportView .monthly-loa-purpose-cell input { margin-top: 4px; }
+#monthlyReportView .monthly-loa-purpose-cell input.hidden {
+  display: block !important;
+  visibility: hidden;
+}
+#monthlyReportView #monthlyLoaBody td { vertical-align: middle; }
+/* Where the table has room, give the specified purpose more space to be read.
+   Only above 1200px, so no narrower screen ever has a column pushed out. */
+@media (min-width: 1200px) {
+  #monthlyReportView .monthly-loa-purpose-cell { min-width: 210px; width: 210px; }
+}
+
+/* --- 3. Report Archive: calendar (Report Archive panel ONLY) -------------- */
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-calendar {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-nav strong {
+  font-size: 15px;
+  color: var(--lso-text, #22312f);
+  white-space: nowrap;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-btn {
+  min-width: 36px;
+  min-height: 34px;
+  padding: 6px 12px;
+  line-height: 1;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 12px;
+  color: var(--lso-text, #22312f);
+  opacity: .9;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: 0 0 8px;
+  background: var(--muted, #7d8f8a);
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-dot.is-finalized { background: #2f8f6d; }
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-dot.is-downloaded { background: #2f6db5; }
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-dot.is-generated  { background: #b58a2f; }
+
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-weekday {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--lso-text, #22312f);
+  opacity: .7;
+  padding-bottom: 2px;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 6px 2px;
+  border: 1px solid var(--line, #dfe6e3);
+  border-radius: 12px;
+  background: var(--panel, #fff);
+  color: var(--lso-text, #22312f);
+  font: inherit;
+  cursor: pointer;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-cell.is-blank {
+  border: 0;
+  background: transparent;
+  cursor: default;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-cell:disabled {
+  opacity: .45;
+  cursor: default;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-cell.has-event {
+  border-color: var(--green-500, #2f8f6d);
+  font-weight: 700;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-cell.is-today {
+  box-shadow: inset 0 0 0 2px rgba(47,143,109,.35);
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-cell.is-selected {
+  background: var(--green-500, #2f8f6d);
+  border-color: var(--green-500, #2f8f6d);
+  color: #fff;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-cell.is-selected .monthly-archive-cal-number { color: #fff; }
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-number { font-size: 13px; line-height: 1; }
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-dots {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 8px;
+}
+
+/* --- Report Archive: the detail shown for the clicked date ---------------- */
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-day-detail {
+  border: 1px solid var(--line, #dfe6e3);
+  border-radius: 16px;
+  padding: 16px;
+  background: var(--panel, #fff);
+  min-width: 0;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-day-detail.is-empty p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--lso-text, #22312f);
+  opacity: .8;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-day-detail h4 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  color: var(--lso-text, #22312f);
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-day-card {
+  border: 1px solid var(--line, #dfe6e3);
+  border-radius: 14px;
+  padding: 14px;
+  background: transparent;
+  min-width: 0;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-day-card + .monthly-archive-day-card { margin-top: 12px; }
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-day-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-day-card-head strong {
+  display: block;
+  font-size: 14px;
+  color: var(--lso-text, #22312f);
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-day-card-head small {
+  display: block;
+  font-size: 12px;
+  color: var(--lso-text, #22312f);
+  opacity: .75;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-times {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+  margin: 0 0 12px;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-time {
+  border: 1px solid var(--line, #dfe6e3);
+  border-left: 3px solid var(--green-500, #2f8f6d);
+  border-radius: 10px;
+  padding: 9px 11px;
+  min-width: 0;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-time.is-downloaded { border-left-color: #2f6db5; }
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-time dt {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .03em;
+  color: var(--lso-text, #22312f);
+  opacity: .75;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-time dd {
+  margin: 3px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lso-text, #22312f);
+  overflow-wrap: anywhere;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-file-info {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px 14px;
+  margin: 0 0 12px;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-file-info div { min-width: 0; }
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-file-info dt {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .03em;
+  color: var(--lso-text, #22312f);
+  opacity: .7;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-file-info dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--lso-text, #22312f);
+  overflow-wrap: anywhere;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-day-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-day-actions .button {
+  min-height: 38px;
+}
+
+/* --- Report Archive: preview of the archived document -------------------- */
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-preview {
+  display: none;
+  margin-top: 12px;
+  border-top: 1px dashed var(--line, #dfe6e3);
+  padding-top: 12px;
+  min-width: 0;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-preview.is-open { display: block; }
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-preview-paper {
+  background: #fff;
+  color: #17211f;
+  border: 1px solid #d9e2de;
+  border-radius: 12px;
+  padding: 16px;
+  min-width: 0;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-preview-eyebrow {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: #4a5b57;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-preview-paper h5 {
+  margin: 4px 0 2px;
+  font-size: 16px;
+  color: #17211f;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-preview-sub {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: #4a5b57;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-preview-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-preview-table th {
+  text-align: left;
+  vertical-align: top;
+  width: 42%;
+  padding: 6px 8px 6px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #4a5b57;
+  overflow-wrap: anywhere;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-preview-table td {
+  padding: 6px 0;
+  font-size: 12px;
+  color: #17211f;
+  overflow-wrap: anywhere;
+}
+#monthlyReportView .monthly-report-archive-panel .monthly-archive-preview-foot {
+  margin: 12px 0 0;
+  font-size: 11px;
+  color: #4a5b57;
+  border-top: 1px solid #e6ece9;
+  padding-top: 8px;
+}
+
+/* --- Report Archive calendar: small screens ----------------------------- */
+@media (max-width: 760px) {
+  #monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-grid { gap: 4px; }
+  #monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-cell {
+    min-height: 46px;
+    border-radius: 9px;
+    padding: 5px 1px;
+  }
+  #monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-number { font-size: 12px; }
+  #monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-weekday { font-size: 10px; }
+  #monthlyReportView .monthly-report-archive-panel .monthly-archive-day-detail { padding: 12px; }
+  #monthlyReportView .monthly-report-archive-panel .monthly-archive-day-card { padding: 11px; }
+  #monthlyReportView .monthly-civil-fill-group { align-items: stretch; }
+  #monthlyReportView .monthly-civil-fill-field input { min-width: 0; width: 100%; }
+}
+@media (max-width: 430px) {
+  #monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-cell { min-height: 40px; }
+  #monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-legend { font-size: 11px; gap: 6px 10px; }
+}
+
+/* --- Night mode --------------------------------------------------------- */
+html[data-lso-theme="night"] #monthlyReportView .monthly-civil-fill-field input,
+html[data-lso-theme="night"] #monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-cell,
+html[data-lso-theme="night"] #monthlyReportView .monthly-report-archive-panel .monthly-archive-day-detail {
+  background: #10201d !important;
+  border-color: #2c443d !important;
+  color: #eaf4f2 !important;
+}
+html[data-lso-theme="night"] #monthlyReportView .monthly-report-archive-panel .monthly-archive-day-card,
+html[data-lso-theme="night"] #monthlyReportView .monthly-report-archive-panel .monthly-archive-time {
+  border-color: #2c443d !important;
+}
+html[data-lso-theme="night"] #monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-cell.is-selected {
+  background: #2f8f6d !important;
+  border-color: #2f8f6d !important;
+  color: #fff !important;
+}
+html[data-lso-theme="night"] #monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-nav strong,
+html[data-lso-theme="night"] #monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-weekday,
+html[data-lso-theme="night"] #monthlyReportView .monthly-report-archive-panel .monthly-archive-day-detail h4,
+html[data-lso-theme="night"] #monthlyReportView .monthly-report-archive-panel .monthly-archive-day-card-head strong,
+html[data-lso-theme="night"] #monthlyReportView .monthly-report-archive-panel .monthly-archive-day-card-head small,
+html[data-lso-theme="night"] #monthlyReportView .monthly-report-archive-panel .monthly-archive-time dt,
+html[data-lso-theme="night"] #monthlyReportView .monthly-report-archive-panel .monthly-archive-time dd,
+html[data-lso-theme="night"] #monthlyReportView .monthly-report-archive-panel .monthly-archive-file-info dt,
+html[data-lso-theme="night"] #monthlyReportView .monthly-report-archive-panel .monthly-archive-file-info dd,
+html[data-lso-theme="night"] #monthlyReportView .monthly-report-archive-panel .monthly-archive-cal-legend,
+html[data-lso-theme="night"] #monthlyReportView .monthly-report-archive-panel .monthly-archive-day-detail.is-empty p,
+html[data-lso-theme="night"] #monthlyReportView .monthly-civil-fill-field > span {
+  color: #eaf4f2 !important;
+}
