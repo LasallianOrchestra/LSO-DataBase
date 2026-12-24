@@ -1506,11 +1506,12 @@ This will record the secure server time for the session that started on ${dateLa
       updateRenderedDurationPreview();
       return;
     }
+    // V105 — "Manual Entry Reason" is now OPTIONAL, as requested. An
+    // Administrator may record clock-based duty time without having to justify
+    // it in a text box. If a reason IS typed it is still saved exactly as before;
+    // if it is left blank the entry is stored with an empty reason.
+    // No existing record is read, changed or removed by this.
     const manualReason = el('dutyRenderedManualReason')?.value.trim() || '';
-    if (manualReason.length < 3) {
-      window.LSOApp?.showToast?.('Enter a clear reason for the manual Duty Hours entry.', true);
-      return;
-    }
     const minutes = duration.minutes;
     const data = loadData();
     const account = currentAccount();

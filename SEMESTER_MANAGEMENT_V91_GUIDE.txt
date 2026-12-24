@@ -1275,3 +1275,51 @@ YOUR DATA IS SAFE
 No database change, no SQL, no member, account, attendance record, duty entry,
 report or setting read, changed, moved or removed. This is appearance only —
 nothing about how a table works or what it contains has changed.
+
+===============================================================================
+V105 — "MANUAL ENTRY REASON" IS NOW OPTIONAL
+       Duty Hours -> Separated Rosters -> Selected Duty Profile
+       -> Actual Service -> Add Clock-Based Duty
+===============================================================================
+You reported that "Manual Entry Reason" was being treated as required, and asked
+for it to be made optional. Done — exactly that, and nothing else.
+
+-------------------------------------------------------------------------------
+WHERE IT WAS ENFORCED (three places, all fixed)
+-------------------------------------------------------------------------------
+  1. The label said  "Manual Entry Reason *"  — the asterisk is what marks a
+     field as required in this system.
+     NOW READS:  "Manual Entry Reason (optional)"
+
+  2. The input carried  required=""  — the browser itself refused to submit the
+     form while it was empty.
+     NOW:  the required attribute is removed.
+
+  3. The JavaScript checked the length and blocked the save:
+        if (manualReason.length < 3) {
+            showToast('Enter a clear reason for the manual Duty Hours entry.');
+            return;
+        }
+     NOW:  that check is removed, so the entry saves without a reason.
+
+-------------------------------------------------------------------------------
+WHAT STILL WORKS EXACTLY AS BEFORE
+-------------------------------------------------------------------------------
+  * If you DO type a reason, it is still saved with the entry, word for word.
+  * If you leave it blank, the entry is saved with an empty reason. Nothing
+    breaks, because the record layer already treats a missing reason as empty.
+  * Date, Time In and Time Out are STILL required, as they should be.
+  * Nothing else in the form was touched.
+
+  PROVEN BY TEST, running the real save function:
+      reason LEFT BLANK   -> no error, entry reaches save, reason stored ""
+      reason TYPED        -> no error, reason stored "Rehearsal setup"
+      reason 2 characters -> no longer rejected, stored "ab"  (was rejected)
+      date MISSING        -> still correctly blocked: "Select the duty date."
+
+-------------------------------------------------------------------------------
+YOUR DATA IS SAFE
+-------------------------------------------------------------------------------
+No database change, no SQL. Not one existing duty record is read, changed,
+moved or removed. Entries that already have a manual reason keep it exactly as
+it is. This change only affects what you are allowed to type from now on.
