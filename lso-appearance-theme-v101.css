@@ -2510,7 +2510,7 @@ html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field > span
 .view { padding-bottom: 104px; }
 
 /* ============================================================
-   V113 — Horizontal Dock-Style Floating Island (bottom-centred)
+   V114 — Horizontal Dock-Style Floating Island (refined)
    macOS Dock-inspired glassmorphism navigation dock.
    Replaces the previous vertical island. Loaded after lso-ui-bundle-v73.css.
    ============================================================ */
@@ -2518,45 +2518,47 @@ html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field > span
 /* Main content spans full width (side drawer column removed). */
 .app-shell { grid-template-columns: 1fr; }
 /* Keep scrollable page content clear of the floating dock. */
-.view { padding-bottom: 92px; }
+.view { padding-bottom: 120px; }
 
 /* The floating dock itself — horizontal, translucent glassmorphism. */
 .floating-island {
   position: fixed;
   z-index: 60;
-  bottom: max(14px, env(safe-area-inset-bottom));
+  bottom: max(16px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  height: 46px;
-  border-radius: 28px;
+  justify-content: center;
+  gap: 12px;
+  padding: 10px 16px;
+  height: 72px;
+  border-radius: 36px;
   border: 1px solid var(--lso-line);
-  background: rgba(255, 255, 255, 0.70);
+  background: rgba(255, 255, 255, 0.72);
   color: var(--lso-text);
-  box-shadow: 0 12px 34px rgba(7, 50, 38, 0.10);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  box-shadow: 0 14px 40px rgba(7, 50, 38, 0.12);
+  backdrop-filter: blur(26px) saturate(170%);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
 }
 
-/* Single horizontal row of icons; scrollable on narrow screens. */
+/* Single horizontal row of icons — centered group, content-based width. */
 .dock-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  gap: 12px;
   flex: 0 0 auto;
 }
 
 /* Icon buttons — individual rounded-square containers. */
 .floating-island .dock-item {
-  width: 44px;
-  height: 44px;
+  width: 46px;
+  height: 46px;
   border-radius: 12px;
   border: 0;
   background: transparent;
-  color: var(--lso-text-muted);
+  color: var(--lso-text);
   cursor: pointer;
   display: grid;
   place-items: center;
@@ -2564,8 +2566,8 @@ html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field > span
   flex: 0 0 auto;
 }
 .floating-island .dock-item svg {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.6;
@@ -2590,10 +2592,10 @@ html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field > span
 /* Subtle divider between nav groups. */
 .dock-divider {
   width: 1px;
-  height: 20px;
+  height: 24px;
   background: var(--lso-line);
   flex: 0 0 auto;
-  margin: 0 4px;
+  margin: 0 6px;
 }
 
 /* Account icon — no text label, icon only (same as all other nav). */
@@ -2603,7 +2605,7 @@ html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field > span
 .profile-popover {
   position: fixed;
   z-index: 61;
-  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 56px);
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 80px);
   left: 50%;
   transform: translateX(-50%);
   display: none;
@@ -2669,24 +2671,24 @@ html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field > span
 
 /* Responsive: compact on tablets / phones, horizontal scroll when needed. */
 @media (max-width: 920px) {
-  .floating-island { bottom: max(12px, env(safe-area-inset-bottom)); padding: 6px 10px; height: 42px; border-radius: 24px; gap: 6px; }
-  .floating-island .dock-item { width: 40px; height: 40px; }
-  .floating-island .dock-item svg { width: 20px; height: 20px; }
-  .dock-row { gap: 8px; }
+  .floating-island { bottom: max(14px, env(safe-area-inset-bottom)); padding: 8px 12px; height: 60px; border-radius: 30px; gap: 10px; }
+  .floating-island .dock-item { width: 42px; height: 42px; }
+  .floating-island .dock-item svg { width: 22px; height: 22px; }
+  .dock-row { gap: 10px; }
 }
 @media (max-width: 640px) {
-  .floating-island { bottom: max(10px, env(safe-area-inset-bottom)); padding: 5px 8px; height: 40px; border-radius: 22px; gap: 5px; }
-  .floating-island .dock-item { width: 38px; height: 38px; }
-  .floating-island .dock-item svg { width: 19px; height: 19px; }
-  .dock-row { gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .floating-island { bottom: max(12px, env(safe-area-inset-bottom)); padding: 6px 10px; height: 56px; border-radius: 28px; gap: 8px; }
+  .floating-island .dock-item { width: 40px; height: 40px; }
+  .floating-island .dock-item svg { width: 20px; height: 20px; }
+  .dock-row { gap: 8px; overflow-x: auto; scrollbar-width: none; }
   .dock-row::-webkit-scrollbar { display: none; }
 }
 
 /* Night theme overrides. */
 html[data-lso-theme="night"] .floating-island {
-  background: rgba(0, 0, 0, 0.60);
+  background: rgba(0, 0, 0, 0.62);
   border-color: var(--lso-line);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.58);
 }
 html[data-lso-theme="night"] .floating-island .dock-item { color: var(--lso-text-muted); }
 html[data-lso-theme="night"] .floating-island .dock-item:hover { background: var(--lso-line); color: var(--ink); }
