@@ -996,8 +996,34 @@
   }
 
   function wireEvents() {
-    qsa('.nav-item').forEach((button) => button.addEventListener('click', () => setView(button.dataset.view)));
+    qsa('.nav-item').forEach((button) => {
+      // The Account dock icon opens the compact profile popover instead of navigating.
+      if (button.id === 'dockAccountButton') return;
+      button.addEventListener('click', () => setView(button.dataset.view));
+    });
     qsa('[data-jump]').forEach((button) => button.addEventListener('click', () => setView(button.dataset.jump)));
+
+    /* ---------- Compact profile popover (Account dock icon) ---------- */
+    const dockAccount = el('dockAccountButton');
+    const profilePopover = el('profilePopover');
+    const popoverClose = el('profilePopoverClose');
+    function openProfilePopover() { if (profilePopover) profilePopover.classList.remove('hidden'); }
+    function closeProfilePopover() { if (profilePopover) profilePopover.classList.add('hidden'); }
+    dockAccount?.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (profilePopover.classList.contains('hidden')) openProfilePopover();
+      else closeProfilePopover();
+    });
+    popoverClose?.addEventListener('click', (event) => {
+      event.stopPropagation();
+      closeProfilePopover();
+    });
+    document.addEventListener('click', (event) => {
+      if (profilePopover.classList.contains('hidden')) return;
+      if (event.target.closest('#profilePopover')) return;
+      if (event.target.closest('#dockAccountButton')) return;
+      closeProfilePopover();
+    });
     el('mobileMenuButton')?.addEventListener('click', () => { const sidebar = el('sidebar'); if (sidebar) sidebar.classList.toggle('open'); });
     el('memberListMode').addEventListener('click', () => setMembershipDirectory('Membership Period'));
     el('probationaryTab').addEventListener('click', () => setMembershipDirectory('Probationary Period'));
