@@ -47,6 +47,15 @@
   --lso-danger-text:#a32f3a;
   --lso-success-text:#12654a;
   --lso-info-text:#1c5b7a;
+
+  /* V115 — Floating Island dock icon colours (Light).
+     Semantic tokens so icons stay visible on the light glass background.
+     Never a fixed white/black: these flip automatically with the theme. */
+  --lso-dock-icon:#18312a;        /* dark, high-contrast on light glass */
+  --lso-dock-icon-hover:#0f5138;  /* deeper green on hover */
+  --lso-dock-icon-muted:#566b63;  /* disabled, still visible */
+  --lso-dock-active-bg:#135441;   /* active fill */
+  --lso-dock-active-fg:#ffffff;   /* active text/icon */
 }
 
 /* Light appearance: stronger, more comfortable text colours. */
@@ -97,6 +106,14 @@ html[data-lso-theme="night"]{
   --lso-danger-text:#ff8f96;
   --lso-success-text:#7fd8ab;
   --lso-info-text:#8ecdf0;
+
+  /* V115 — Floating Island dock icon colours (Night).
+     Light, high-contrast on the dark glass background. */
+  --lso-dock-icon:#eaf4f2;        /* light, high-contrast on dark glass */
+  --lso-dock-icon-hover:#bfe8d8;  /* softer green on hover */
+  --lso-dock-icon-muted:#7f968c;  /* disabled, still visible */
+  --lso-dock-active-bg:#167055;   /* active fill */
+  --lso-dock-active-fg:#ffffff;   /* active text/icon */
   --gold:#e0bd6a;
   --danger:#ff8f96;
   --warning:#f0b960;
@@ -2510,9 +2527,11 @@ html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field > span
 .view { padding-bottom: 104px; }
 
 /* ============================================================
-   V114 — Horizontal Dock-Style Floating Island (refined)
+   V115 — Horizontal Dock-Style Floating Island (theme-aware icons)
    macOS Dock-inspired glassmorphism navigation dock.
    Replaces the previous vertical island. Loaded after lso-ui-bundle-v73.css.
+   V115 refines icon theme compatibility, alignment, and removes the
+   nonfunctional mobile menu remnant.
    ============================================================ */
 
 /* Main content spans full width (side drawer column removed). */
@@ -2552,13 +2571,18 @@ html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field > span
 }
 
 /* Icon buttons — individual rounded-square containers. */
+/* V115: icon colour uses the theme-aware semantic tokens above (never a
+   fixed white/black), so every icon stays visible in Light and Dark mode.
+   The !important + .floating-island specificity overrides the bundle's
+   .nav-item { color: rgba(255,255,255,.82) !important } rule, which forced
+   white icons and made them disappear on the light dock background. */
 .floating-island .dock-item {
   width: 46px;
   height: 46px;
   border-radius: 12px;
   border: 0;
   background: transparent;
-  color: var(--lso-text);
+  color: var(--lso-dock-icon) !important;
   cursor: pointer;
   display: grid;
   place-items: center;
@@ -2575,19 +2599,26 @@ html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field > span
   stroke-linejoin: round;
 }
 .floating-island .dock-item:hover {
-  background: var(--lso-line);
-  color: var(--lso-text-accent);
+  background: var(--lso-line) !important;
+  color: var(--lso-dock-icon-hover) !important;
   transform: translateY(-2px);
 }
 .floating-island .dock-item:focus-visible {
-  outline: 3px solid var(--green-500, rgba(32, 166, 111, 0.35));
+  outline: 3px solid var(--green-500, rgba(32, 166, 111, 0.55));
   outline-offset: 2px;
 }
-/* Active view indicator. */
+/* Active view indicator — clearly distinguishable in both themes. */
 .floating-island .dock-item.active {
-  background: var(--lso-text-accent);
-  color: #fff;
+  background: var(--lso-dock-active-bg) !important;
+  color: var(--lso-dock-active-fg) !important;
   box-shadow: 0 4px 14px rgba(32, 166, 111, 0.30);
+}
+/* Disabled — subdued but still visible (never invisible). */
+.floating-island .dock-item:disabled {
+  color: var(--lso-dock-icon-muted) !important;
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
 }
 /* Subtle divider between nav groups. */
 .dock-divider {
@@ -2690,9 +2721,9 @@ html[data-lso-theme="night"] .floating-island {
   border-color: var(--lso-line);
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.58);
 }
-html[data-lso-theme="night"] .floating-island .dock-item { color: var(--lso-text-muted); }
-html[data-lso-theme="night"] .floating-island .dock-item:hover { background: var(--lso-line); color: var(--ink); }
-html[data-lso-theme="night"] .floating-island .dock-item.active { background: var(--green-500); color: #fff; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }
+html[data-lso-theme="night"] .floating-island .dock-item { color: var(--lso-dock-icon) !important; }
+html[data-lso-theme="night"] .floating-island .dock-item:hover { background: var(--lso-line) !important; color: var(--lso-dock-icon-hover) !important; }
+html[data-lso-theme="night"] .floating-island .dock-item.active { background: var(--lso-dock-active-bg) !important; color: var(--lso-dock-active-fg) !important; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }
 html[data-lso-theme="night"] .profile-popover {
   background: rgba(12, 22, 18, 0.85);
   border-color: var(--lso-line);
