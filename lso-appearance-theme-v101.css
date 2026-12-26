@@ -388,6 +388,15 @@ html[data-lso-theme="night"] .accessibility-preview .appearance-sample i:not(.is
 }
 html[data-lso-theme="night"] .display-theme-setting{background:var(--lso-surface-2)!important;border-color:var(--lso-line)!important}
 
+/* V117 — Accessibility & Display panel: the drawer's field labels and the
+   toggle hint used fixed dark colours (--enterprise-*) with no Night Mode
+   override, so they rendered dark-on-dark and were effectively invisible on
+   the dark drawer. Scope the fix to the drawer so global form styling is
+   untouched. The header title/eyebrow and Appearance toggle are already
+   theme-correct and are left as-is. */
+html[data-lso-theme="night"] .accessibility-drawer .field > span{color:var(--lso-text-heading)!important}
+html[data-lso-theme="night"] .accessibility-drawer .toggle-setting small{color:var(--lso-text-muted)!important}
+
 /* A short, calm transition when the user switches Light / Night. */
 html.lso-theme-switching,html.lso-theme-switching *,html.lso-theme-switching *::before,html.lso-theme-switching *::after{
   transition:background-color .22s ease,color .22s ease,border-color .22s ease,box-shadow .22s ease!important
