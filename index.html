@@ -202,47 +202,32 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 </div>
 </section>
 <div aria-hidden="true" class="app-shell hidden auth-locked" hidden="" id="appShell" inert="" style="display:none">
-<aside aria-label="Primary navigation" class="sidebar" id="sidebar">
-<button aria-label="Close navigation" class="sidebar-close" id="sidebarCloseButton" type="button">×</button>
-<div class="brand">
-<img alt="" aria-hidden="true" class="brand-logo" src="lso-mark.png?v=20260717-logos"/>
-<div>
-<h1>Lasallian Symphony Orchestra</h1>
-<p>Orchestra Management System</p>
+<nav aria-label="Main navigation" class="floating-island" id="floatingIsland">
+<div class="island-wrap">
+<div class="island-nav">
+<button class="island-item nav-item active" data-view="dashboardView" aria-label="Dashboard" title="Dashboard" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.6" rx="1"/><rect x="14" y="3" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.6" rx="1"/><rect x="3" y="14" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.6" rx="1"/><rect x="14" y="14" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.6" rx="1"/></svg></button>
+<button class="island-item nav-item" data-view="membersView" aria-label="Members" title="Members" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9" cy="7" r="4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button class="island-item nav-item" data-view="contractView" aria-label="Contract Maker" title="Contract Maker" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><polyline points="14 2 14 8 20 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button class="island-item nav-item" data-view="interviewView" aria-label="Interview" title="Interview" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="7" r="4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button class="island-item nav-item" data-view="monthlyReportView" aria-label="Overall Monthly Report" title="Monthly Report" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="18 20 12 14 6 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button class="island-item nav-item" data-view="attendanceView" aria-label="Attendance" title="Attendance" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="7" fill="none" stroke="currentColor" stroke-width="1.6" rx="1"/><path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><polyline points="16 12 18 14 13 19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button class="island-item nav-item" data-view="dutyHoursView" aria-label="Duty Hours" title="Duty Hours" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><polyline points="12 6 12 12 16 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button class="island-item nav-item" data-view="ownAttendanceView" aria-label="My Attendance" title="My Attendance" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="7" r="4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><polyline points="18 15 15 18 12 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button class="island-item nav-item admin-only" data-view="accountsView" aria-label="Account Management" title="Account Management" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 3v10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button class="island-item nav-item admin-only" data-view="systemHealthView" aria-label="System Administration" title="System Administration" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72 1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42m-12.72 0 1.42-1.42M5.64 18.36l1.42-1.42M12 3v0.01m0 16v.01" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button class="island-item nav-item admin-only" data-view="dataView" aria-label="Data &amp; Recovery" title="Data &amp; Recovery" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 1-9 9c-4.71 0-8.5-3.82-8.5-8.5 0-4.71 3.79-8.5 8.5-8.5s8.5 3.82 8.5 8.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 12a9 9 0 0 1 9 9c4.71 0 8.5-3.82 8.5-8.5s-3.79-8.5-8.5-8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="3" x2="12" y2="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 </div>
-</div>
-<nav aria-label="Main navigation" class="nav-list">
-<button class="nav-item active" data-view="dashboardView">Dashboard</button>
-<button class="nav-item" data-view="membersView">Members</button>
-
-
-<button class="nav-item" data-view="contractView">Contract</button>
-<button class="nav-item" data-view="interviewView">Interview</button>
-<button class="nav-item" data-view="monthlyReportView">Monthly Report</button>
-<button class="nav-item" data-view="attendanceView">Attendance</button>
-<button class="nav-item" data-view="dutyHoursView">Duty Hours</button>
-<button class="nav-item" data-view="ownAttendanceView">My Attendance</button>
-
-<button class="nav-item admin-only" data-view="accountsView">Accounts <span class="nav-count hidden" id="pendingAccountCount">0</span></button>
-<button class="nav-item admin-only" data-view="systemHealthView">System Administration</button>
-<button class="nav-item admin-only" data-view="dataView">Data &amp; Recovery</button>
-</nav>
-<div class="sidebar-footer">
-<div class="account-panel">
+<div class="island-account">
 <div class="account-avatar" id="accountAvatar">A</div>
 <div class="account-copy">
 <strong id="currentAccountName">Administrator</strong>
 <small id="currentAccountUsername">@account</small>
 <small id="currentAccountRole">Administrator</small>
 </div>
+<button class="island-item island-logout" id="logoutButton" aria-label="Log Out" title="Log Out" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><polyline points="16 17 21 12 16 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><line x1="21" y1="12" x2="9" y2="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 </div>
-<button class="logout-button" id="logoutButton" type="button">Log Out</button>
-<p>One Symphony, One Spirit,<br/>One Lasallian Legacy.</p>
-<small>Shared online database</small>
-<small class="system-version-footer" id="systemVersionFooter">LSO System v6.9.0 • Database target 012</small>
 </div>
-</aside>
-<button aria-label="Close navigation" class="sidebar-overlay" id="sidebarOverlay" type="button"></button>
+</nav>
 <main class="main-content">
 <header class="topbar">
 <button aria-label="Open menu" class="icon-button mobile-menu" id="mobileMenuButton">☰</button>
