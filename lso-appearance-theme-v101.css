@@ -2498,3 +2498,129 @@ html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field input 
   color: #eaf4f2 !important;
 }
 html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field > span { color: #eaf4f2 !important; }
+
+/* ============================================================
+   V112 — Floating Island Navigation Panel (bottom-centred)
+   Replaces the left side drawer. Loaded after lso-ui-bundle-v73.css.
+   ============================================================ */
+
+/* Main content now spans the full width (side drawer column removed). */
+.app-shell { grid-template-columns: 1fr; }
+/* Keep scrollable page content clear of the floating island. */
+.view { padding-bottom: 104px; }
+
+/* The floating island itself. */
+.floating-island {
+  position: fixed;
+  z-index: 60;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  min-height: 56px;
+  border-radius: 50px;
+  border: 1px solid var(--lso-line);
+  background: var(--lso-surface-1);
+  color: var(--lso-text);
+  box-shadow: var(--shadow-hover, 0 18px 48px rgba(7, 50, 38, 0.11));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+/* Icon buttons. */
+.floating-island .island-item {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  color: var(--lso-text-muted);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.1s ease;
+  flex: 0 0 auto;
+}
+.floating-island .island-item svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.floating-island .island-item:hover {
+  background: var(--lso-line);
+  color: var(--lso-text-accent);
+}
+.floating-island .island-item:focus-visible {
+  outline: 3px solid var(--green-500, rgba(32, 166, 111, 0.35));
+  outline-offset: 3px;
+}
+/* Active view indicator. */
+.floating-island .island-item.active {
+  background: var(--lso-text-accent);
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(32, 166, 111, 0.28);
+}
+
+/* Logout button (distinct from navigation — not a view target). */
+.floating-island .island-logout {
+  color: var(--lso-danger-text, var(--danger));
+}
+.floating-island .island-logout:hover {
+  background: rgba(255, 143, 150, 0.12);
+  color: var(--danger);
+}
+
+/* Account chip inside the island (reuses ids populated by auth.js). */
+.island-account { display: flex; align-items: center; gap: 8px; }
+.account-avatar {
+  width: 32px; height: 32px; border-radius: 50%;
+  background: var(--lso-line); color: var(--lso-text-strong);
+  display: grid; place-items: center; font-weight: 800; font-size: 13px;
+  flex: 0 0 32px;
+}
+.account-copy { display: flex; flex-direction: column; min-width: 0; }
+.account-copy strong {
+  font-size: 13px; color: var(--lso-text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+}
+.account-copy small {
+  font-size: 11px; color: var(--lso-text-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+}
+
+/* Responsive: compact on tablets / phones, safe-area aware. */
+@media (max-width: 920px) {
+  .floating-island { bottom: max(12px, env(safe-area-inset-bottom)); padding: 8px 12px; gap: 8px; min-height: 48px; border-radius: 40px; }
+  .floating-island .island-item { width: 40px; height: 40px; }
+  .floating-island .island-item svg { width: 20px; height: 20px; }
+  .island-account { gap: 6px; }
+  .account-avatar { width: 28px; height: 28px; font-size: 12px; flex: 0 0 28px; }
+  .account-copy strong { font-size: 12px; }
+  .account-copy small { font-size: 10px; }
+}
+@media (max-width: 480px) {
+  .floating-island { bottom: max(10px, env(safe-area-inset-bottom)); padding: 6px 8px; gap: 6px; min-height: 44px; border-radius: 36px; }
+  .floating-island .island-item { width: 38px; height: 38px; }
+  .floating-island .island-item svg { width: 19px; height: 19px; }
+}
+
+/* Night theme overrides. */
+html[data-lso-theme="night"] .floating-island {
+  background: var(--lso-surface-1);
+  border-color: var(--lso-line);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+}
+html[data-lso-theme="night"] .floating-island .island-item { color: var(--lso-text-muted); }
+html[data-lso-theme="night"] .floating-island .island-item:hover { background: var(--lso-line); color: var(--ink); }
+html[data-lso-theme="night"] .floating-island .island-item.active { background: var(--green-500); color: #fff; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); }
+html[data-lso-theme="night"] .floating-island .island-logout { color: var(--danger); }
+html[data-lso-theme="night"] .floating-island .island-logout:hover { background: rgba(255, 143, 150, 0.18); color: #ffb4b9; }
+html[data-lso-theme="night"] .account-avatar { background: var(--lso-line); color: var(--ink); }

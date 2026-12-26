@@ -338,7 +338,7 @@
       dataView: 'Data & Recovery'
     };
     el('pageTitle').textContent = titleMap[viewId] || 'LSO Member Database';
-    el('sidebar').classList.remove('open');
+    el('sidebar')?.classList.remove('open');
   }
 
   function metricCard(label, value, helper) {
@@ -998,7 +998,7 @@
   function wireEvents() {
     qsa('.nav-item').forEach((button) => button.addEventListener('click', () => setView(button.dataset.view)));
     qsa('[data-jump]').forEach((button) => button.addEventListener('click', () => setView(button.dataset.jump)));
-    el('mobileMenuButton').addEventListener('click', () => el('sidebar').classList.toggle('open'));
+    el('mobileMenuButton')?.addEventListener('click', () => { const sidebar = el('sidebar'); if (sidebar) sidebar.classList.toggle('open'); });
     el('memberListMode').addEventListener('click', () => setMembershipDirectory('Membership Period'));
     el('probationaryTab').addEventListener('click', () => setMembershipDirectory('Probationary Period'));
     el('traineeTab').addEventListener('click', () => setMembershipDirectory('Trainee Period'));
