@@ -2509,43 +2509,61 @@ html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field > span
 /* Keep scrollable page content clear of the floating island. */
 .view { padding-bottom: 104px; }
 
-/* The floating island itself. */
+/* ============================================================
+   V113 — Horizontal Dock-Style Floating Island (bottom-centred)
+   macOS Dock-inspired glassmorphism navigation dock.
+   Replaces the previous vertical island. Loaded after lso-ui-bundle-v73.css.
+   ============================================================ */
+
+/* Main content spans full width (side drawer column removed). */
+.app-shell { grid-template-columns: 1fr; }
+/* Keep scrollable page content clear of the floating dock. */
+.view { padding-bottom: 92px; }
+
+/* The floating dock itself — horizontal, translucent glassmorphism. */
 .floating-island {
   position: fixed;
   z-index: 60;
-  bottom: max(16px, env(safe-area-inset-bottom));
+  bottom: max(14px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 16px;
-  min-height: 56px;
-  border-radius: 50px;
+  gap: 8px;
+  padding: 8px 14px;
+  height: 46px;
+  border-radius: 28px;
   border: 1px solid var(--lso-line);
-  background: var(--lso-surface-1);
+  background: rgba(255, 255, 255, 0.70);
   color: var(--lso-text);
-  box-shadow: var(--shadow-hover, 0 18px 48px rgba(7, 50, 38, 0.11));
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 12px 34px rgba(7, 50, 38, 0.10);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
 }
 
-/* Icon buttons. */
-.floating-island .island-item {
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
+/* Single horizontal row of icons; scrollable on narrow screens. */
+.dock-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+
+/* Icon buttons — individual rounded-square containers. */
+.floating-island .dock-item {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
   border: 0;
   background: transparent;
   color: var(--lso-text-muted);
   cursor: pointer;
   display: grid;
   place-items: center;
-  transition: background 0.18s ease, color 0.18s ease, transform 0.1s ease;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.12s ease, box-shadow 0.18s ease;
   flex: 0 0 auto;
 }
-.floating-island .island-item svg {
+.floating-island .dock-item svg {
   width: 22px;
   height: 22px;
   fill: none;
@@ -2554,73 +2572,136 @@ html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field > span
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.floating-island .island-item:hover {
+.floating-island .dock-item:hover {
   background: var(--lso-line);
   color: var(--lso-text-accent);
+  transform: translateY(-2px);
 }
-.floating-island .island-item:focus-visible {
+.floating-island .dock-item:focus-visible {
   outline: 3px solid var(--green-500, rgba(32, 166, 111, 0.35));
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 /* Active view indicator. */
-.floating-island .island-item.active {
+.floating-island .dock-item.active {
   background: var(--lso-text-accent);
   color: #fff;
-  box-shadow: 0 6px 16px rgba(32, 166, 111, 0.28);
+  box-shadow: 0 4px 14px rgba(32, 166, 111, 0.30);
+}
+/* Subtle divider between nav groups. */
+.dock-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--lso-line);
+  flex: 0 0 auto;
+  margin: 0 4px;
 }
 
-/* Logout button (distinct from navigation — not a view target). */
-.floating-island .island-logout {
-  color: var(--lso-danger-text, var(--danger));
-}
-.floating-island .island-logout:hover {
-  background: rgba(255, 143, 150, 0.12);
-  color: var(--danger);
-}
+/* Account icon — no text label, icon only (same as all other nav). */
+.floating-island .dock-account { position: relative; }
 
-/* Account chip inside the island (reuses ids populated by auth.js). */
-.island-account { display: flex; align-items: center; gap: 8px; }
-.account-avatar {
-  width: 32px; height: 32px; border-radius: 50%;
+/* Compact profile popover — appears above the dock only when Account is clicked. */
+.profile-popover {
+  position: fixed;
+  z-index: 61;
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 56px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: none;
+  flex-direction: column;
+  gap: 0;
+  min-width: 210px;
+  max-width: 260px;
+  border-radius: 16px;
+  border: 1px solid var(--lso-line);
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--lso-text);
+  box-shadow: 0 14px 40px rgba(7, 50, 38, 0.14);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  animation: popoverFade 0.16s ease forwards;
+}
+@keyframes popoverFade {
+  from { opacity: 0; transform: translateX(-50%) translateY(6px); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+.profile-popover.hidden { display: none !important; }
+
+.popover-inner { display: flex; flex-direction: column; }
+.popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--lso-line);
+}
+.popover-avatar {
+  width: 34px; height: 34px; border-radius: 10px;
   background: var(--lso-line); color: var(--lso-text-strong);
-  display: grid; place-items: center; font-weight: 800; font-size: 13px;
-  flex: 0 0 32px;
+  display: grid; place-items: center; font-weight: 800; font-size: 15px;
+  flex: 0 0 34px;
 }
-.account-copy { display: flex; flex-direction: column; min-width: 0; }
-.account-copy strong {
-  font-size: 13px; color: var(--lso-text);
+.popover-copy { display: flex; flex-direction: column; min-width: 0; }
+.popover-copy strong {
+  font-size: 14px; color: var(--lso-text);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
 }
-.account-copy small {
-  font-size: 11px; color: var(--lso-text-muted);
+.popover-copy small {
+  font-size: 11.5px; color: var(--lso-text-muted);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
 }
+.popover-close {
+  width: 30px; height: 30px; border-radius: 8px;
+  border: 0; background: transparent; color: var(--lso-text-muted);
+  cursor: pointer; font-size: 18px; line-height: 1; display: grid; place-items: center;
+  flex: 0 0 30px;
+}
+.popover-close:hover { background: var(--lso-line); color: var(--lso-text); }
+.popover-divider { border: 0; border-top: 1px solid var(--lso-line); margin: 0; flex: 0 0 auto; }
+.popover-item {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; border: 0; background: transparent; color: var(--lso-text);
+  padding: 10px 14px; font-size: 13px; font-weight: 700;
+  text-align: left; cursor: pointer; transition: background 0.15s ease;
+}
+.popover-item:hover { background: var(--lso-line); }
+.popover-item svg { width: 18px; height: 18px; flex: 0 0 18px; }
 
-/* Responsive: compact on tablets / phones, safe-area aware. */
+/* Responsive: compact on tablets / phones, horizontal scroll when needed. */
 @media (max-width: 920px) {
-  .floating-island { bottom: max(12px, env(safe-area-inset-bottom)); padding: 8px 12px; gap: 8px; min-height: 48px; border-radius: 40px; }
-  .floating-island .island-item { width: 40px; height: 40px; }
-  .floating-island .island-item svg { width: 20px; height: 20px; }
-  .island-account { gap: 6px; }
-  .account-avatar { width: 28px; height: 28px; font-size: 12px; flex: 0 0 28px; }
-  .account-copy strong { font-size: 12px; }
-  .account-copy small { font-size: 10px; }
+  .floating-island { bottom: max(12px, env(safe-area-inset-bottom)); padding: 6px 10px; height: 42px; border-radius: 24px; gap: 6px; }
+  .floating-island .dock-item { width: 40px; height: 40px; }
+  .floating-island .dock-item svg { width: 20px; height: 20px; }
+  .dock-row { gap: 8px; }
 }
-@media (max-width: 480px) {
-  .floating-island { bottom: max(10px, env(safe-area-inset-bottom)); padding: 6px 8px; gap: 6px; min-height: 44px; border-radius: 36px; }
-  .floating-island .island-item { width: 38px; height: 38px; }
-  .floating-island .island-item svg { width: 19px; height: 19px; }
+@media (max-width: 640px) {
+  .floating-island { bottom: max(10px, env(safe-area-inset-bottom)); padding: 5px 8px; height: 40px; border-radius: 22px; gap: 5px; }
+  .floating-island .dock-item { width: 38px; height: 38px; }
+  .floating-island .dock-item svg { width: 19px; height: 19px; }
+  .dock-row { gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .dock-row::-webkit-scrollbar { display: none; }
 }
 
 /* Night theme overrides. */
 html[data-lso-theme="night"] .floating-island {
-  background: var(--lso-surface-1);
+  background: rgba(0, 0, 0, 0.60);
   border-color: var(--lso-line);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
 }
-html[data-lso-theme="night"] .floating-island .island-item { color: var(--lso-text-muted); }
-html[data-lso-theme="night"] .floating-island .island-item:hover { background: var(--lso-line); color: var(--ink); }
-html[data-lso-theme="night"] .floating-island .island-item.active { background: var(--green-500); color: #fff; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); }
-html[data-lso-theme="night"] .floating-island .island-logout { color: var(--danger); }
-html[data-lso-theme="night"] .floating-island .island-logout:hover { background: rgba(255, 143, 150, 0.18); color: #ffb4b9; }
-html[data-lso-theme="night"] .account-avatar { background: var(--lso-line); color: var(--ink); }
+html[data-lso-theme="night"] .floating-island .dock-item { color: var(--lso-text-muted); }
+html[data-lso-theme="night"] .floating-island .dock-item:hover { background: var(--lso-line); color: var(--ink); }
+html[data-lso-theme="night"] .floating-island .dock-item.active { background: var(--green-500); color: #fff; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }
+html[data-lso-theme="night"] .profile-popover {
+  background: rgba(12, 22, 18, 0.85);
+  border-color: var(--lso-line);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6);
+  color: var(--ink);
+}
+html[data-lso-theme="night"] .popover-copy strong { color: var(--ink); }
+html[data-lso-theme="night"] .popover-copy small { color: var(--lso-text-muted); }
+html[data-lso-theme="night"] .popover-divider { border-top-color: var(--lso-line); }
+html[data-lso-theme="night"] .popover-close { color: var(--lso-text-muted); }
+html[data-lso-theme="night"] .popover-close:hover { background: var(--lso-line); color: var(--ink); }
+html[data-lso-theme="night"] .popover-item { color: var(--ink); }
+html[data-lso-theme="night"] .popover-item:hover { background: var(--lso-line); }
+html[data-lso-theme="night"] .popover-avatar { background: var(--lso-line); color: var(--ink); }
