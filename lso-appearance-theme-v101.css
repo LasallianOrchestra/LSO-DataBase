@@ -30,6 +30,14 @@
    1. SEMANTIC COLOUR TOKENS — LIGHT
    -------------------------------------------------------------------------- */
 :root{
+  /* V116: concrete Light-mode values for --ink / --muted.
+     The bundle's emerald layer defines --ink: var(--lso-text) while this
+     block defined --lso-text: var(--ink) — a cycle that left --ink invalid
+     in Light Mode and made text (including the topbar "Semester Management"
+     title) disappear. Pinning them here breaks the cycle; Night mode
+     overrides both below. */
+  --ink:#18312a;
+  --muted:#566b63;
   --lso-surface-0:var(--background);
   --lso-surface-1:var(--surface);
   --lso-surface-2:#fbfdfc;
@@ -67,6 +75,14 @@ html[data-lso-theme="light"]{
 html[data-lso-theme="light"] .badge-gold{color:#6f5714}
 html[data-lso-theme="light"] .field-help,
 html[data-lso-theme="light"] .panel-subtitle{color:#5c7069}
+/* V116: guarantee the topbar "Semester Management" title and topbar text
+   stay dark and readable in Light Mode. The bundle only sets
+   .topbar{color:var(--ink)}, which was invalid due to the --ink cycle; pin
+   the title to the concrete heading token so it can never vanish. */
+html[data-lso-theme="light"] .topbar{color:var(--lso-text-heading)}
+html[data-lso-theme="light"] .topbar h2,
+html[data-lso-theme="light"] #pageTitle{color:var(--lso-text-heading)}
+html[data-lso-theme="light"] .topbar .eyebrow{color:var(--green-700)}
 html[data-lso-theme="light"] .topbar{background:rgba(255,255,255,.92)}
 
 /* --------------------------------------------------------------------------
@@ -2527,11 +2543,11 @@ html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field > span
 .view { padding-bottom: 104px; }
 
 /* ============================================================
-   V115 — Horizontal Dock-Style Floating Island (theme-aware icons)
+   V116 — Horizontal Dock-Style Floating Island (theme-corrected)
    macOS Dock-inspired glassmorphism navigation dock.
    Replaces the previous vertical island. Loaded after lso-ui-bundle-v73.css.
-   V115 refines icon theme compatibility, alignment, and removes the
-   nonfunctional mobile menu remnant.
+   V116 fixes Light-Mode title visibility (--ink cycle), corrects icon
+   container sizes/padding, and standardizes icon alignment.
    ============================================================ */
 
 /* Main content spans full width (side drawer column removed). */
@@ -2577,21 +2593,22 @@ html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field > span
    .nav-item { color: rgba(255,255,255,.82) !important } rule, which forced
    white icons and made them disappear on the light dock background. */
 .floating-island .dock-item {
-  width: 46px;
-  height: 46px;
-  border-radius: 12px;
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
   border: 0;
   background: transparent;
   color: var(--lso-dock-icon) !important;
   cursor: pointer;
   display: grid;
   place-items: center;
+  box-sizing: border-box;
   transition: background 0.18s ease, color 0.18s ease, transform 0.12s ease, box-shadow 0.18s ease;
   flex: 0 0 auto;
 }
 .floating-island .dock-item svg {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.6;
@@ -2607,8 +2624,11 @@ html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field > span
   outline: 3px solid var(--green-500, rgba(32, 166, 111, 0.55));
   outline-offset: 2px;
 }
-/* Active view indicator — clearly distinguishable in both themes. */
+/* Active view indicator — slightly larger, clearly distinguishable in both themes. */
 .floating-island .dock-item.active {
+  width: 54px;
+  height: 54px;
+  border-radius: 15px;
   background: var(--lso-dock-active-bg) !important;
   color: var(--lso-dock-active-fg) !important;
   box-shadow: 0 4px 14px rgba(32, 166, 111, 0.30);
@@ -2700,17 +2720,20 @@ html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field > span
 .popover-item:hover { background: var(--lso-line); }
 .popover-item svg { width: 18px; height: 18px; flex: 0 0 18px; }
 
-/* Responsive: compact on tablets / phones, horizontal scroll when needed. */
+/* Responsive: compact on tablets / phones, horizontal scroll when needed.
+   Icon containers shrink proportionally so icons stay centered and contained. */
 @media (max-width: 920px) {
-  .floating-island { bottom: max(14px, env(safe-area-inset-bottom)); padding: 8px 12px; height: 60px; border-radius: 30px; gap: 10px; }
-  .floating-island .dock-item { width: 42px; height: 42px; }
-  .floating-island .dock-item svg { width: 22px; height: 22px; }
+  .floating-island { bottom: max(14px, env(safe-area-inset-bottom)); padding: 8px 12px; height: 62px; border-radius: 31px; gap: 10px; }
+  .floating-island .dock-item { width: 44px; height: 44px; }
+  .floating-island .dock-item svg { width: 20px; height: 20px; }
+  .floating-island .dock-item.active { width: 48px; height: 48px; border-radius: 13px; }
   .dock-row { gap: 10px; }
 }
 @media (max-width: 640px) {
-  .floating-island { bottom: max(12px, env(safe-area-inset-bottom)); padding: 6px 10px; height: 56px; border-radius: 28px; gap: 8px; }
-  .floating-island .dock-item { width: 40px; height: 40px; }
-  .floating-island .dock-item svg { width: 20px; height: 20px; }
+  .floating-island { bottom: max(12px, env(safe-area-inset-bottom)); padding: 6px 10px; height: 58px; border-radius: 29px; gap: 8px; }
+  .floating-island .dock-item { width: 42px; height: 42px; }
+  .floating-island .dock-item svg { width: 19px; height: 19px; }
+  .floating-island .dock-item.active { width: 46px; height: 46px; border-radius: 12px; }
   .dock-row { gap: 8px; overflow-x: auto; scrollbar-width: none; }
   .dock-row::-webkit-scrollbar { display: none; }
 }
