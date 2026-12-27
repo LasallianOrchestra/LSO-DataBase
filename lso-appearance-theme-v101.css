@@ -2649,6 +2649,100 @@ html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field > span
   cursor: not-allowed;
   transform: none;
 }
+
+/* V121: a user-uploaded Dashboard picture inside a dock icon. Sized to fit
+   the same 22px icon box as the default SVG, centered, with rounded corners
+   so it reads as one of the dock icons in both themes. */
+.floating-island .dock-item .dock-custom-icon {
+  width: 22px;
+  height: 22px;
+  object-fit: cover;
+  border-radius: 6px;
+  display: block;
+  box-sizing: border-box;
+}
+
+/* V122: Dock Icons customizer panel (Dashboard view). */
+.dock-icon-panel { margin-bottom: 20px; }
+.dock-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.dock-icon-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 6px;
+  border-radius: 12px;
+  border: 1px solid var(--lso-line);
+  background: transparent;
+  color: var(--lso-text-muted);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  box-sizing: border-box;
+}
+.dock-icon-option:hover { background: var(--lso-line); color: var(--lso-text); }
+.dock-icon-option.selected {
+  border-color: var(--lso-dock-active-bg, #2f7d4f);
+  background: var(--lso-line);
+  color: var(--lso-text);
+  box-shadow: 0 0 0 2px var(--lso-dock-active-bg, #2f7d4f) inset;
+}
+.dock-icon-option-thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--lso-line);
+  display: grid;
+  place-items: center;
+  color: var(--lso-text-muted);
+  overflow: hidden;
+}
+.dock-icon-option-thumb svg { width: 22px; height: 22px; }
+.dock-icon-option-thumb .dock-custom-icon { width: 26px; height: 26px; }
+.dock-icon-option-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: center;
+  line-height: 1.25;
+  word-break: break-word;
+}
+.dock-icon-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 0 4px;
+}
+.dock-icon-preview {
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  border: 1px solid var(--lso-line);
+  background: var(--lso-line);
+  display: grid;
+  place-items: center;
+  color: var(--lso-text-muted);
+  flex: 0 0 64px;
+  overflow: hidden;
+}
+.dock-icon-preview svg { width: 30px; height: 30px; }
+.dock-icon-preview .dock-custom-icon { width: 30px; height: 30px; }
+.dock-icon-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.dock-icon-status {
+  margin: 12px 4px 0;
+  font-size: 13px;
+  color: var(--lso-text-muted);
+  line-height: 1.5;
+}
 /* Subtle divider between nav groups. */
 .dock-divider {
   width: 1px;
