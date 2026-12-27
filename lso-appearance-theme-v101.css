@@ -2680,11 +2680,20 @@ html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field > span
   box-shadow: 0 14px 40px rgba(7, 50, 38, 0.14);
   backdrop-filter: blur(20px) saturate(160%);
   -webkit-backdrop-filter: blur(20px) saturate(160%);
-  animation: popoverFade 0.16s ease forwards;
+  opacity: 1;
 }
 @keyframes popoverFade {
-  from { opacity: 0; transform: translateX(-50%) translateY(6px); }
-  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+  from { transform: translateX(-50%) translateY(6px); }
+  to   { transform: translateX(-50%) translateY(0); }
+}
+/* The entrance animation only slides the panel in; it deliberately does NOT
+   touch opacity. An animation that sets opacity is pinned to its `from` state
+   (opacity:0) by `forwards` fill because it is committed once at load while
+   .hidden makes the panel display:none, so it never re-runs on open and the
+   panel stays invisible. Keeping opacity at 1 on the base rule makes the panel
+   reliably visible whenever it is shown, independent of animation fill state. */
+.profile-popover:not(.hidden) {
+  animation: popoverFade 0.16s ease forwards;
 }
 .profile-popover.hidden { display: none !important; }
 
