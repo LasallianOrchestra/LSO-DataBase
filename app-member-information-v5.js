@@ -1024,6 +1024,15 @@
       if (event.target.closest('#dockAccountButton')) return;
       closeProfilePopover();
     });
+    // V119: Escape closes the Account panel.
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !profilePopover.classList.contains('hidden')) {
+        closeProfilePopover();
+      }
+    });
+    // V119: navigating to another view closes the Account panel so it never
+    // lingers over a different page.
+    window.addEventListener('lso:view-changed', () => closeProfilePopover());
     el('mobileMenuButton')?.addEventListener('click', () => { const sidebar = el('sidebar'); if (sidebar) sidebar.classList.toggle('open'); });
     el('memberListMode').addEventListener('click', () => setMembershipDirectory('Membership Period'));
     el('probationaryTab').addEventListener('click', () => setMembershipDirectory('Probationary Period'));

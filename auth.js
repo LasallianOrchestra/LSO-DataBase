@@ -520,6 +520,20 @@
     return source.charAt(0).toUpperCase() || 'A';
   }
 
+  // V119: map the role's access mode (set as body.dataset.accessMode in
+  // showApplication) to a human-readable Access level label for the Account
+  // panel. Kept in one place so the panel always reflects the real role.
+  function accessLevelLabel(mode) {
+    switch (String(mode || '')) {
+      case 'full': return 'Full Access';
+      case 'membership-operations': return 'Membership Operations';
+      case 'attendance-operations': return 'Attendance Operations';
+      case 'duty-entry': return 'Duty Entry';
+      case 'read-only': return 'Read Only';
+      default: return 'Standard Access';
+    }
+  }
+
   function startAccountRefresh() {
     // Accounts are refreshed when the Accounts workspace opens or when the
     // Administrator requests it. Continuous polling rebuilt the full table
@@ -558,6 +572,11 @@
     if (el('accountAvatar')) el('accountAvatar').textContent = accountInitial(normalized);
     if (el('currentAccountRole')) {
       el('currentAccountRole').textContent = roleAccess?.roleDescription?.(normalized) || normalized.role;
+    }
+    // V119: Access level shown in the Account panel. Derived from the role's
+    // access mode (never hardcoded), so it stays correct for every account.
+    if (el('currentAccountAccess')) {
+      el('currentAccountAccess').textContent = accessLevelLabel(document.body.dataset.accessMode);
     }
     document.querySelectorAll('.admin-only').forEach((node) => node.classList.toggle('hidden', normalized.role !== 'Administrator'));
     document.querySelectorAll('.trainee-only').forEach((node) => node.classList.toggle('hidden', !traineeAccess));
@@ -960,6 +979,18 @@
     el('loginForm')?.addEventListener('submit', handleLogin);
     el('registerForm')?.addEventListener('submit', handleRegistration);
     el('logoutButton')?.addEventListener('click', handleLogout);
+    // V119: the Logout button inside the Account panel must run the SAME logout
+    // process as the dock Log Out icon. It is a dedicated button inside the
+    // popover; the Account icon itself only toggles the panel and never logs out.
+    // Close the panel first so it does not linger over the login screen, then
+    // tear down the session. stopPropagation keeps the panel's outside-click
+    // closer from interfering before the session is cleared.
+    el('popoverLogout')?.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const popover = el('profilePopover');
+      if (popover) popover.classList.add('hidden');
+      handleLogout();
+    });
     window.addEventListener('lso:session-invalid', handleInvalidSession);
     // BFCache/tab restoration can revive DOM attributes from an interrupted login
     // request. Reassert a usable Login form whenever an unauthenticated page returns.
