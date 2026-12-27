@@ -2668,7 +2668,7 @@ html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field > span
   bottom: calc(max(16px, env(safe-area-inset-bottom)) + 80px);
   left: 50%;
   transform: translateX(-50%);
-  display: none;
+  display: flex;
   flex-direction: column;
   gap: 0;
   min-width: 210px;
