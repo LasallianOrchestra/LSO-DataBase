@@ -154,9 +154,17 @@
     const anchor = document.querySelector('[data-view="accountsView"]');
     const item = document.createElement('button');
     item.id = 'lsoSemesterNav';
-    item.className = 'nav-item';
+    // V118c — Semester Management is an icon-only dock button, sized/aligned
+    // exactly like the other floating-island icons. `dock-item` provides the
+    // 48x48 grid container. It intentionally does NOT carry `nav-item`: this
+    // button opens a modal rather than switching a view, and the role-gating
+    // loop hides any `.nav-item` without an accessible `data-view`. Using
+    // `dock-item` alone (like the logout button) keeps it visible for every role.
+    item.className = 'dock-item dock-semester';
     item.type = 'button';
-    item.textContent = 'Semester Management';
+    item.setAttribute('aria-label', 'Semester Management');
+    item.setAttribute('title', 'Semester Management');
+    item.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 9h18M8 2v4M16 2v4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     item.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
