@@ -56,7 +56,7 @@
 <link href="apple-touch-icon.png?v=20260721-pwa-v1" rel="apple-touch-icon"/>
 <link href="manifest.webmanifest?v=20260814-system-refresh-v73" rel="manifest"/>
 <link href="lso-ui-bundle-v73.css?v=20261124-member-directory-table-v108" rel="stylesheet"/>
-<link href="lso-appearance-theme-v101.css?v=20261227-account-panel-logout-access-v119" rel="stylesheet"/>
+<link href="lso-appearance-theme-v101.css?v=20261227-dashboard-icon-customizer-v121" rel="stylesheet"/>
 <link href="members-directory-print-v1.css?v=20261124-member-directory-table-v108" rel="stylesheet"/>
 <style id="lso-login-color-critical-v6">
 .auth-card .auth-heading p:not(.eyebrow){color:#42584E!important;opacity:1!important;-webkit-text-fill-color:#42584E!important}.auth-card .auth-heading h2{color:#0B3D2E!important}.auth-card .field>span{color:#2F453B!important}.auth-card input::placeholder{color:#66736D!important;opacity:1!important}.auth-tab{color:#4F6259!important}.auth-tab.active{color:#0B3D2E!important}.auth-submit{color:#fff!important}
@@ -281,6 +281,20 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <button class="button hero-ghost-button" data-dashboard-action="new-event" type="button">Create Event</button>
 </div>
 </div>
+<article class="panel dashboard-icon-panel dashboard-v4-legacy">
+<div class="panel-header compact-panel-header">
+<div><p class="eyebrow">Personalize</p><h3>Dashboard Icon</h3><p class="panel-subtitle">Use your own picture for the Dashboard icon in the navigation dock.</p></div>
+</div>
+<div class="dashboard-icon-row">
+<div class="dashboard-icon-preview" id="dashboardIconPreview" aria-label="Current Dashboard icon preview"></div>
+<div class="dashboard-icon-controls">
+<input type="file" id="dashboardIconInput" accept="image/png,image/jpeg,image/webp,image/gif" hidden/>
+<button class="button button-light" id="dashboardIconUpload" type="button">Upload picture</button>
+<button class="button hero-ghost-button hidden" id="dashboardIconReset" type="button">Reset to default</button>
+</div>
+</div>
+<p class="dashboard-icon-status" id="dashboardIconStatus" role="status">No custom picture set — using the default Dashboard icon.</p>
+</article>
 <article class="panel quick-actions-panel dashboard-v4-legacy">
 <div class="panel-header compact-panel-header">
 <div><p class="eyebrow">Shortcuts</p><h3>Quick Actions</h3><p class="panel-subtitle">Jump directly to the tools used most often.</p></div>
@@ -1349,6 +1363,7 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <script src="accounts-search-console-v86.js?v=20260921-accounts-search-v86"></script>
 <script src="ui-enhancements.js?v=20260913-responsive-fixes-v75"></script>
 <script src="dashboard-enhancements.js?v=20260814-system-refresh-v73"></script>
+<script src="dashboard-icon-customizer-v1.js?v=20261227-dashboard-icon-customizer-v121"></script>
 <script src="renderall-compat-v25.js?v=20260725-mobile-cache-v25"></script>
 <script src="workflow-attendance-month-v6.js?v=20261224-semester-permission-punch-fix-v99"></script>
 <script src="attendance-governance-v2.js?v=20260915-print-live-feed-fix"></script>

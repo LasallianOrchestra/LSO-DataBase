@@ -2649,6 +2649,59 @@ html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field > span
   cursor: not-allowed;
   transform: none;
 }
+
+/* V121: a user-uploaded Dashboard picture inside a dock icon. Sized to fit
+   the same 22px icon box as the default SVG, centered, with rounded corners
+   so it reads as one of the dock icons in both themes. */
+.floating-island .dock-item .dock-custom-icon {
+  width: 22px;
+  height: 22px;
+  object-fit: cover;
+  border-radius: 6px;
+  display: block;
+  box-sizing: border-box;
+}
+
+/* V121: Dashboard Icon customizer panel (Dashboard view). */
+.dashboard-icon-panel { margin-bottom: 20px; }
+.dashboard-icon-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 0 4px;
+}
+.dashboard-icon-preview {
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  border: 1px solid var(--lso-line);
+  background: var(--lso-line);
+  display: grid;
+  place-items: center;
+  color: var(--lso-text-muted);
+  flex: 0 0 64px;
+  overflow: hidden;
+}
+.dashboard-icon-preview svg { width: 30px; height: 30px; }
+.dashboard-icon-preview-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.dashboard-icon-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.dashboard-icon-status {
+  margin: 12px 4px 0;
+  font-size: 13px;
+  color: var(--lso-text-muted);
+  line-height: 1.5;
+}
 /* Subtle divider between nav groups. */
 .dock-divider {
   width: 1px;
