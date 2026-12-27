@@ -2721,6 +2721,16 @@ html[data-lso-theme="night"] #monthlyReportView .monthly-entry-fill-field > span
   font-size: 11.5px; color: var(--lso-text-muted);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
 }
+/* V119: Access level line in the Account panel — same muted treatment as the
+   role line, with a small accent dot so it reads as a distinct field. */
+.popover-access {
+  display: flex; align-items: center; gap: 6px;
+  margin-top: 2px;
+}
+.popover-access::before {
+  content: ""; width: 6px; height: 6px; border-radius: 999px;
+  background: var(--lso-dock-active-bg, #2f7d4f); flex: 0 0 6px;
+}
 .popover-close {
   width: 30px; height: 30px; border-radius: 8px;
   border: 0; background: transparent; color: var(--lso-text-muted);
