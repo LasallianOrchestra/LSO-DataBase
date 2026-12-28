@@ -500,6 +500,16 @@ async function runAdministrator() {
   await sleep(250);
   check('A confirmation step is shown before saving', Boolean(doc.querySelector(`[data-vault-account="${trainee.id}"] [data-vault-action="reset-confirm"]`)));
 
+  /* The reset-credential policy: the new password is the account's real
+     password, not a temporary one, and the Administrator hands it over
+     out of band. The screen has to say so, or the Administrator will assume
+     the owner must change it afterwards. */
+  const confirmText = doc.querySelector(`[data-vault-account="${trainee.id}"] .vault-reset-confirm`)?.textContent || '';
+  check('The reset step says the new password is the account\'s real password, not a temporary one',
+    /not a temporary/i.test(confirmText) && /does not have to change it later/i.test(confirmText), confirmText.slice(0, 140));
+  check('The reset step says the Administrator hands the password over',
+    /hand it to the owner/i.test(confirmText), confirmText.slice(0, 140));
+
   doc.querySelector(`[data-vault-account="${trainee.id}"] [data-vault-action="reset-confirm"]`)?.click();
   await sleep(700);
   check('The new password is saved', window.__lsoVaultMock.plainOf(trainee.id) === 'BrandNewPass1');

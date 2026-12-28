@@ -8,7 +8,7 @@ Five checks for the Administrator-only **Account Password Vault** added in V123.
 | `npm run client` | Reads the shipped `cloud-staff-v8.js` and `account-password-vault-v123.js` and confirms the narrow client contract: one `window.LSOCloud.passwordVault` wrapper for exactly the seven vault functions, each sent under its own real RPC name, the database's own message kept, a missing or short token refused before the request, no fallback to the shared `rpc()` helper, and a vault screen that never touches the raw Supabase client. 15 checks. |
 | `npm run database` | Runs `LSO_PASSWORD_VAULT_V123.sql` inside an embedded PostgreSQL engine (PGlite) on top of a copy of the production `lso_accounts` / `lso_sessions` shape, then exercises every vault function, including the member-and-trainee scope. 39 checks. |
 | `npm run mock` | Drives the shared browser Supabase shim in `../responsive-audit/mock-supabase.js` directly, confirming it really models the vault's unlock / use / lock lifecycle, its member-and-trainee scope, its refusal of out-of-scope accounts and its password-free audit trail. 14 checks. |
-| `npm run page` | Loads the **real** `index.html` with the **real** scripts in a headless browser (jsdom) against a Supabase RPC shim, signs in as the Administrator through the real login form and drives the vault. 49 checks. |
+| `npm run page` | Loads the **real** `index.html` with the **real** scripts in a headless browser (jsdom) against a Supabase RPC shim, signs in as the Administrator through the real login form and drives the vault. 51 checks. |
 | `npm run audit` | Runs all five. |
 
 ```bash

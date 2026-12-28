@@ -24,7 +24,11 @@
               account, so the Administrator can confirm what the owner
               remembers.
             * Reset Password  — sets a new password so the owner can get back
-              in. The account is signed out and must sign in again.
+              in. The account is signed out and must sign in again. The new
+              password is the account's real password, not a temporary one:
+              the owner signs in with it and does not have to change it later.
+              The Administrator hands it over out of band, because LSO keeps
+              only its one-way hash.
 
    Why the password record is a hash
      Every LSO password is stored as a one-way bcrypt hash
@@ -299,6 +303,7 @@
     return `
 <div class="vault-reset-confirm">
   <p>Save this new password for <strong>@${safeText(account.username)}</strong>? The account is signed out and must sign in again with the new password.</p>
+  <p>This becomes the account's real password — it is not a temporary one, and the owner does not have to change it later. Hand it to the owner yourself (in person, or by a channel you trust); LSO stores only its one-way hash and cannot show it again.</p>
   <div class="vault-reset-actions">
     <button class="small-button danger" data-vault-action="reset-confirm" data-id="${safeText(account.id)}" type="button">Yes, save new password</button>
     <button class="small-button" data-vault-action="reset-cancel" data-id="${safeText(account.id)}" type="button">Cancel</button>
