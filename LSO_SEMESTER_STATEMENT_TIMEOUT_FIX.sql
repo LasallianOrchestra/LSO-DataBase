@@ -45,7 +45,7 @@
 -- THIS FIX
 --   Gives EVERY semester / shared-state operation the same 60-second budget
 --   that V92c already uses. It does this with
---       ALTER FUNCTION ... SET (statement_timeout = '60s')
+--       ALTER FUNCTION ... SET statement_timeout = '60s'
 --   which only sets the function-local execution parameter. NO function body
 --   is re-defined, NO logic is changed, and NO stored data is read, written,
 --   moved or deleted. The system is not affected — each operation is simply
@@ -110,7 +110,7 @@ begin
     if to_regprocedure(v_sig) is null then
       raise notice '  SKIP  (not installed yet): %', v_sig;
     else
-      execute format('ALTER FUNCTION %s SET (statement_timeout = %L)', v_sig, '60s');
+      execute format('ALTER FUNCTION %s SET statement_timeout = %L', v_sig, '60s');
       v_count := v_count + 1;
       raise notice '  SET   60s budget : %', v_sig;
     end if;
