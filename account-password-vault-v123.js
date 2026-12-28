@@ -14,15 +14,21 @@
           again. The database checks it against the same bcrypt hash the
           sign-in form uses and issues a short-lived vault token. Nothing is
           shown before that succeeds.
-       2. VIEW   — every account is listed with its stored password record
-          (the bcrypt hash), the date the password was last set, and the
-          account's role and access status.
+       2. VIEW   — every MEMBER, TRAINEE and PROBATIONARY MEMBER account is
+          listed with its stored password record (the bcrypt hash), the date
+          the password was last set, and the account's role and access
+          status. Officer and Staff Accounts are outside the scope of this
+          vault and are never listed, checked or reset through it.
        3. HELP   — two recovery actions per account:
             * Check Password  — tests a candidate password against the
               account, so the Administrator can confirm what the owner
               remembers.
             * Reset Password  — sets a new password so the owner can get back
-              in. The account is signed out and must sign in again.
+              in. The account is signed out and must sign in again. The new
+              password is the account's real password, not a temporary one:
+              the owner signs in with it and does not have to change it later.
+              The Administrator hands it over out of band, because LSO keeps
+              only its one-way hash.
 
    Why the password record is a hash
      Every LSO password is stored as a one-way bcrypt hash
@@ -41,6 +47,10 @@
        page reload or a shared computer.
      - Every read, check and reset goes through the database with that token,
        so the protection cannot be skipped by calling the database directly.
+     - The scope is MEMBERS, TRAINEES and PROBATIONARY MEMBERS only. The rule
+       is enforced in the database (lso_password_vault_eligible_role), so an
+       officer or staff account cannot be reached even by calling the vault
+       functions directly.
      - Nothing is shown to anybody who is not the signed-in Administrator:
        the button carries the admin-only class and the module re-checks the
        role before every action.
@@ -163,12 +173,21 @@
     return raw;
   }
 
-  async function rpc(name, params = {}) {
-    const client = window.LSOCloud?.client;
-    if (!client) throw new Error('The shared database connection is not ready.');
-    const { data, error } = await client.rpc(name, params);
-    if (error) throw new Error(vaultErrorMessage(error));
-    return data;
+  /* Every database call the vault makes goes through the narrow wrapper the
+     cloud layer exposes (window.LSOCloud.passwordVault). The vault never
+     touches the shared Supabase client itself, so the only database
+     functions it can reach are the seven vault functions, and each one only
+     accepts the arguments it needs. */
+  async function vaultCall(method, args = []) {
+    const vault = window.LSOCloud?.passwordVault;
+    if (!vault || typeof vault[method] !== 'function') {
+      throw new Error('The shared database connection is not ready.');
+    }
+    try {
+      return await vault[method](...args);
+    } catch (error) {
+      throw new Error(vaultErrorMessage(error));
+    }
   }
 
   /* --------------------------------------------------------------- render */
@@ -201,6 +220,13 @@
     Use this only to help an account owner who can no longer sign in. The vault
     stays closed until you type your own Administrator password again, and it
     closes again when you leave this page or after 10 minutes.
+    <br><strong>Scope:</strong> this vault covers <strong>members, trainees and
+    probationary members</strong> only. Officer and Staff Accounts are not
+    listed and cannot be checked or reset here.
+    <br><strong>Note:</strong> LSO keeps every password as a one-way hash, so the
+    original text can never be displayed. The vault will let you
+    <strong>check</strong> a password the owner remembers, or
+    <strong>reset</strong> it to a new one.
   </p>
   <form class="vault-unlock-form" id="${UNLOCK_FORM_ID}" autocomplete="off">
     <label class="field vault-unlock-field">
@@ -248,8 +274,9 @@
     const text = !result ? '' : safeText(result.message);
     return `
 <div class="vault-check">
+  <strong class="vault-check-title">Check password</strong>
   <label class="sr-only" for="vaultCheck-${safeText(account.id)}">Type the password of ${safeText(account.username)} to check it</label>
-  <input autocomplete="off" class="vault-check-input" data-vault-check-input="${safeText(account.id)}" id="vaultCheck-${safeText(account.id)}" placeholder="Type the password to check" type="password"/>
+  <input autocomplete="off" class="vault-check-input" data-vault-check-input="${safeText(account.id)}" id="vaultCheck-${safeText(account.id)}" placeholder="Type what the owner remembers, e.g. Batch2026!" type="password"/>
   <button class="small-button" data-vault-action="check" data-id="${safeText(account.id)}" type="button">Check</button>
   <span class="vault-check-result${tone}" data-vault-check-result="${safeText(account.id)}" role="status">${text}</span>
 </div>`;
@@ -276,6 +303,7 @@
     return `
 <div class="vault-reset-confirm">
   <p>Save this new password for <strong>@${safeText(account.username)}</strong>? The account is signed out and must sign in again with the new password.</p>
+  <p>This becomes the account's real password — it is not a temporary one, and the owner does not have to change it later. Hand it to the owner yourself (in person, or by a channel you trust); LSO stores only its one-way hash and cannot show it again.</p>
   <div class="vault-reset-actions">
     <button class="small-button danger" data-vault-action="reset-confirm" data-id="${safeText(account.id)}" type="button">Yes, save new password</button>
     <button class="small-button" data-vault-action="reset-cancel" data-id="${safeText(account.id)}" type="button">Cancel</button>
@@ -301,13 +329,21 @@
   </div>
   <dl class="vault-account-facts">
     <div class="vault-fact">
-      <dt>Password record</dt>
+      <dt>Stored password <span class="vault-fact-hint">(one-way hash)</span></dt>
       <dd>${secret}
         <div class="vault-fact-actions">
-          <button class="small-button" data-vault-action="reveal" data-id="${safeText(account.id)}" type="button">${revealed ? 'Hide' : 'Reveal'}</button>
-          <button class="small-button" data-vault-action="copy" data-id="${safeText(account.id)}" type="button">Copy</button>
+          <button class="small-button" data-vault-action="reveal" data-id="${safeText(account.id)}" type="button">${revealed ? 'Hide hash' : 'Show hash'}</button>
+          <button class="small-button" data-vault-action="copy" data-id="${safeText(account.id)}" type="button">Copy hash</button>
         </div>
         <small class="table-subtext">${safeText(account.passwordAlgorithm || '')}</small>
+        <p class="vault-hash-note">
+          <strong>This is the stored hash, not the password.</strong> LSO keeps every
+          password as a one-way hash, so it can be checked but never read back —
+          that is exactly why it looks like random letters and numbers. Nobody can
+          turn this back into the password, including you. To help an owner who
+          forgot theirs, use <strong>Check password</strong> below or
+          <strong>Reset password</strong>.
+        </p>
       </dd>
     </div>
     <div class="vault-fact">
@@ -357,7 +393,8 @@
     if (!list) return;
     captureInputs();
     if (!state.accounts.length) {
-      list.innerHTML = '<p class="vault-empty">No accounts were returned.</p>';
+      list.innerHTML = '<p class="vault-empty">No member, trainee or probationary member accounts were returned. '
+        + 'Officer and Staff Accounts are outside the scope of this vault.</p>';
       return;
     }
     list.innerHTML = state.accounts.map(accountMarkup).join('');
@@ -387,8 +424,12 @@
     if (state.vaultToken) {
       const notice = el(NOTICE_ID);
       if (notice) {
-        notice.textContent = 'Passwords are stored as one-way bcrypt hashes, so the original text cannot be read back by anyone. '
-          + 'Use Check Password to confirm what an owner remembers, or Reset Password to give them a new one. '
+        notice.innerHTML = '<strong>How to read this screen.</strong> LSO stores every password as a <strong>one-way hash</strong>, '
+          + 'so it can be checked but never read back — the value under &ldquo;Stored password&rdquo; is that hash, and it '
+          + 'looks like random letters because that is what it is. Nobody, including you, can turn it back into the password. '
+          + '<br><strong>To help an owner who forgot theirs:</strong> type what they remember into '
+          + '<strong>Check password</strong> to confirm it, or use <strong>Reset password</strong> to give them a new one. '
+          + 'Only member, trainee and probationary member accounts appear here. '
           + 'Every action here is written to the Vault Activity list.';
       }
       renderAccountList();
@@ -460,7 +501,7 @@
     state.checkInputs.clear();
     clearTicker();
     if (token) {
-      rpc('lso_password_vault_lock', { p_vault_token: token }).catch(() => undefined);
+      vaultCall('lock', [token]).catch(() => undefined);
     }
     if (refs.host && state.open) refs.host.innerHTML = lockedMarkup();
     setMessage(reason, Boolean(reason));
@@ -484,10 +525,7 @@
     if (submit) submit.disabled = true;
     setMessage('Checking your Administrator password…');
     try {
-      const result = await rpc('lso_password_vault_unlock', {
-        p_token: token,
-        p_password: password
-      });
+      const result = await vaultCall('unlock', [token, password]);
       if (!result?.ok) {
         /* The typed password is never left sitting in the page. */
         const failedInput = el(UNLOCK_INPUT_ID);
@@ -518,8 +556,8 @@
     if (!state.vaultToken) return;
     try {
       const [list, audit] = await Promise.all([
-        rpc('lso_password_vault_list', { p_vault_token: state.vaultToken }),
-        rpc('lso_password_vault_audit', { p_vault_token: state.vaultToken, p_limit: 25 })
+        vaultCall('list', [state.vaultToken]),
+        vaultCall('audit', [state.vaultToken, 25])
       ]);
       state.accounts = Array.isArray(list?.accounts) ? list.accounts : [];
       state.audit = Array.isArray(audit?.entries) ? audit.entries : [];
@@ -555,11 +593,7 @@
     const account = findAccount(accountId);
     if (!account) return;
     try {
-      const result = await rpc('lso_password_vault_verify', {
-        p_vault_token: state.vaultToken,
-        p_account_id: account.id,
-        p_password: candidate
-      });
+      const result = await vaultCall('verify', [state.vaultToken, account.id, candidate]);
       state.checks.set(account.id, {
         matched: Boolean(result?.matches),
         message: result?.message || (result?.matches ? 'That password is correct.' : 'That password is not correct.')
@@ -579,7 +613,7 @@
   async function refreshAudit() {
     if (!state.vaultToken) return;
     try {
-      const audit = await rpc('lso_password_vault_audit', { p_vault_token: state.vaultToken, p_limit: 25 });
+      const audit = await vaultCall('audit', [state.vaultToken, 25]);
       state.audit = Array.isArray(audit?.entries) ? audit.entries : [];
       renderAudit();
     } catch { /* The activity list is informational only. */ }
@@ -590,11 +624,7 @@
     const account = findAccount(accountId);
     if (!account) return;
     try {
-      const result = await rpc('lso_password_vault_reset', {
-        p_vault_token: state.vaultToken,
-        p_account_id: account.id,
-        p_new_password: newPassword
-      });
+      const result = await vaultCall('reset', [state.vaultToken, account.id, newPassword]);
       if (!result?.ok) {
         notify(result?.message || 'The password could not be reset.', true);
         state.resetStage.delete(account.id);

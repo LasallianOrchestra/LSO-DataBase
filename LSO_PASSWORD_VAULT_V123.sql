@@ -16,6 +16,12 @@
 --     the protection cannot be skipped by calling the database directly.
 --   * The vault records every action (open, close, view, check, reset) in an
 --     audit table with the Administrator's name and the time.
+--   * The vault is SCOPED: it only ever covers MEMBER, TRAINEE and
+--     PROBATIONARY MEMBER accounts. Officer accounts (Administrator, General
+--     Secretary) and Staff Accounts are outside the scope and are never
+--     listed, checked or reset through it. The rule lives in the database
+--     (lso_password_vault_eligible_role), so it holds even if somebody calls
+--     the database functions directly.
 --
 -- IMPORTANT — HOW PASSWORDS ARE STORED IN LSO
 --   Every password in this system is stored as a one-way bcrypt hash
@@ -106,6 +112,26 @@ create index if not exists lso_password_vault_audit_created_index
 --    These are never callable from the browser. They only run inside the
 --    vault functions below.
 -- ---------------------------------------------------------------------------
+
+-- The accounts this vault is allowed to help.
+--    The recovery function is for MEMBERS, TRAINEES and PROBATIONARY MEMBERS
+--    only. An LSO account carries exactly one role, and only two of the five
+--    roles belong to that group:
+--      'Membership'          - an official member of the orchestra
+--      'Trainee/Probationary' - a trainee or a probationary member
+--    The other three roles ('Administrator', 'General Secretary',
+--    'Staff Account') are officer or staff accounts, NOT member accounts, so
+--    they are outside the scope of this vault and can never be listed,
+--    checked or reset through it. This single rule is the only definition of
+--    the scope, and every vault function uses it, so the scope cannot drift
+--    between the screen and the database.
+create or replace function public.lso_password_vault_eligible_role(p_role text)
+returns boolean
+language sql
+immutable
+as $$
+  select coalesce(p_role in ('Membership', 'Trainee/Probationary'), false);
+$$;
 
 -- Validates a vault token and returns the Administrator who owns it.
 -- Raises 42501 when the vault is locked, expired, or the Administrator account
@@ -357,7 +383,8 @@ $$;
 
 -- ---------------------------------------------------------------------------
 -- 8. VIEW THE ACCOUNT PASSWORD RECORDS
---    Returns the stored password record (the bcrypt hash) for every account.
+--    Returns the stored password record (the bcrypt hash) for every account
+--    that belongs to a member, a trainee or a probationary member.
 --    The hash is the stored value; it cannot be turned back into the original
 --    password by this system or by anyone else.
 -- ---------------------------------------------------------------------------
@@ -393,7 +420,8 @@ begin
     ),
     '[]'::jsonb
   ) into v_rows
-  from public.lso_accounts as account;
+  from public.lso_accounts as account
+  where public.lso_password_vault_eligible_role(account.role);
 
   perform public.lso_password_vault_write_audit(
     v_admin.id, v_admin.username, 'view', null, '',
@@ -404,6 +432,7 @@ begin
     'ok', true,
     'count', jsonb_array_length(v_rows),
     'accounts', v_rows,
+    'scope', 'Members, trainees and probationary members only',
     'notice', 'Passwords are stored as one-way bcrypt hashes. The original text cannot be read back by anyone. Use Check Password to confirm what an owner remembers, or Reset Password to give them a new one.'
   );
 end;
@@ -453,6 +482,17 @@ begin
       'ok', false,
       'code', 'not_found',
       'message', 'That account could not be found.'
+    );
+  end if;
+
+  -- The vault only covers members, trainees and probationary members. The
+  -- same rule as the list, so a caller cannot reach an officer or staff
+  -- account by asking for it directly.
+  if not public.lso_password_vault_eligible_role(v_target.role) then
+    return jsonb_build_object(
+      'ok', false,
+      'code', 'out_of_scope',
+      'message', 'The Password Vault only covers member, trainee and probationary member accounts.'
     );
   end if;
 
@@ -526,6 +566,17 @@ begin
       'ok', false,
       'code', 'not_found',
       'message', 'That account could not be found.'
+    );
+  end if;
+
+  -- The vault only covers members, trainees and probationary members. The
+  -- same rule as the list, so a caller cannot reset an officer or staff
+  -- account by asking for it directly.
+  if not public.lso_password_vault_eligible_role(v_target.role) then
+    return jsonb_build_object(
+      'ok', false,
+      'code', 'out_of_scope',
+      'message', 'The Password Vault only covers member, trainee and probationary member accounts.'
     );
   end if;
 
@@ -609,6 +660,7 @@ $$;
 -- ---------------------------------------------------------------------------
 revoke all on function public.lso_password_vault_admin(text) from public, anon, authenticated;
 revoke all on function public.lso_password_vault_write_audit(uuid, text, text, uuid, text, text) from public, anon, authenticated;
+revoke all on function public.lso_password_vault_eligible_role(text) from public, anon, authenticated;
 
 revoke all on function public.lso_password_vault_unlock(text, text) from public;
 revoke all on function public.lso_password_vault_lock(text) from public;
@@ -675,6 +727,16 @@ select jsonb_build_object(
   'internal_helper_is_private', not has_function_privilege(
     'anon', 'public.lso_password_vault_admin(text)', 'EXECUTE'
   ),
+  'scope_helper_is_private', not has_function_privilege(
+    'anon', 'public.lso_password_vault_eligible_role(text)', 'EXECUTE'
+  ),
+  'scope_helper_present', to_regprocedure('public.lso_password_vault_eligible_role(text)') is not null,
+  'scope_covers_members', public.lso_password_vault_eligible_role('Membership'),
+  'scope_covers_trainees_and_probationary_members', public.lso_password_vault_eligible_role('Trainee/Probationary'),
+  'scope_excludes_officer_and_staff_accounts',
+    not public.lso_password_vault_eligible_role('Administrator')
+    and not public.lso_password_vault_eligible_role('General Secretary')
+    and not public.lso_password_vault_eligible_role('Staff Account'),
   'audit_helper_is_private', not has_function_privilege(
     'anon', 'public.lso_password_vault_write_audit(uuid,text,text,uuid,text,text)', 'EXECUTE'
   ),
