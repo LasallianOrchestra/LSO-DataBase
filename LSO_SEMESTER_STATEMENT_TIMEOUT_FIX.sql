@@ -69,22 +69,7 @@
 
 do $lso_timeout_fix$
 declare
-  v_sig   text;
-  v_count int := 0;
-begin
-  raise notice '===================================================================';
-  raise notice ' LSO SEMESTER / SHARED-STATE STATEMENT TIMEOUT FIX (read-only)';
-  raise notice '===================================================================';
-  raise notice ' Applying a 60s statement_timeout budget to every semester /';
-  raise notice ' shared-state operation so none is killed by the default ~10s.';
-  raise notice ' No function logic and no stored data is changed.';
-  raise notice '';
-
-  -- Each entry is the exact installed signature (schema + name + argument
-  -- types). ALTER FUNCTION resolves it directly. Functions that are not yet
-  -- installed are skipped with a notice so this never errors on a partial
-  -- installation.
-  for v_sig in ARRAY[
+  v_sigs  text[] := ARRAY[
     'public.lso_get_state(text)',
     'public.lso_semester_write_backup(text,text,uuid)',
     'public.lso_member_directory_sync()',
@@ -103,7 +88,23 @@ begin
     'public.lso_set_active_semester(text,text,smallint,boolean)',
     'public.lso_semester_restore_records(text,text,uuid)',
     'public.lso_semester_restore_duty_from_log(text)'
-  ] loop
+  ];
+  v_sig   text;
+  v_count int := 0;
+begin
+  raise notice '===================================================================';
+  raise notice ' LSO SEMESTER / SHARED-STATE STATEMENT TIMEOUT FIX (read-only)';
+  raise notice '===================================================================';
+  raise notice ' Applying a 60s statement_timeout budget to every semester /';
+  raise notice ' shared-state operation so none is killed by the default ~10s.';
+  raise notice ' No function logic and no stored data is changed.';
+  raise notice '';
+
+  -- Each entry is the exact installed signature (schema + name + argument
+  -- types). ALTER FUNCTION resolves it directly. Functions that are not yet
+  -- installed are skipped with a notice so this never errors on a partial
+  -- installation.
+  for v_sig in v_sigs loop
     if to_regprocedure(v_sig) is null then
       raise notice '  SKIP  (not installed yet): %', v_sig;
     else
