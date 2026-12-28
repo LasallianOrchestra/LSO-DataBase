@@ -997,23 +997,18 @@
 
   function wireEvents() {
     qsa('.nav-item').forEach((button) => {
-      // The Account dock icon opens the compact profile popover instead of navigating.
-      if (button.id === 'dockAccountButton') return;
       button.addEventListener('click', () => setView(button.dataset.view));
     });
     qsa('[data-jump]').forEach((button) => button.addEventListener('click', () => setView(button.dataset.jump)));
 
-    /* ---------- Compact profile popover (Account dock icon) ---------- */
-    const dockAccount = el('dockAccountButton');
+    /* The Account dock icon (dockAccountButton) navigates to Account Management
+       (accountsView) like every other dock icon so the panel opens. The compact
+       profile popover is no longer opened from the dock; its close/escape
+       handlers below are kept so the (hidden) popover stays self-closing, and
+       the dedicated Log Out dock button remains available. */
     const profilePopover = el('profilePopover');
     const popoverClose = el('profilePopoverClose');
-    function openProfilePopover() { if (profilePopover) profilePopover.classList.remove('hidden'); }
     function closeProfilePopover() { if (profilePopover) profilePopover.classList.add('hidden'); }
-    dockAccount?.addEventListener('click', (event) => {
-      event.stopPropagation();
-      if (profilePopover.classList.contains('hidden')) openProfilePopover();
-      else closeProfilePopover();
-    });
     popoverClose?.addEventListener('click', (event) => {
       event.stopPropagation();
       closeProfilePopover();
