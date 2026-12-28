@@ -1,0 +1,16 @@
+{
+  "name": "lso-password-vault-audit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Verification suite for the LSO V123 Administrator Account Password Vault (database + real page).",
+  "scripts": {
+    "database": "node database-check.mjs",
+    "page": "node harness.js",
+    "style": "node style-check.mjs",
+    "audit": "node style-check.mjs && node database-check.mjs && node harness.js"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "jsdom": "^22.1.0"
+  }
+}
