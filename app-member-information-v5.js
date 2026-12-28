@@ -996,16 +996,27 @@
   }
 
   function wireEvents() {
+    // Generic dock navigation. The Account button is excluded here and given its
+    // own dedicated handler below so its connection to the Account Panel is
+    // explicit and independent of the sidebar.
     qsa('.nav-item').forEach((button) => {
+      if (button.id === 'dockAccountButton') return;
       button.addEventListener('click', () => setView(button.dataset.view));
     });
     qsa('[data-jump]').forEach((button) => button.addEventListener('click', () => setView(button.dataset.jump)));
 
-    /* The Account dock icon (dockAccountButton) navigates to Account Management
-       (accountsView) like every other dock icon so the panel opens. The compact
-       profile popover is no longer opened from the dock; its close/escape
-       handlers below are kept so the (hidden) popover stays self-closing, and
-       the dedicated Log Out dock button remains available. */
+    /* ---------- Account button: dedicated click → Account Panel ----------
+     * Clicking the Account dock icon opens the Account Management panel
+       (accountsView) — the panel that lists all accounts and manages
+       new-account permissions. It does NOT open the Administrator Profile /
+       Log Out popover.
+     *
+     * The profile popover is kept separate: it is never opened from the dock.
+        Its close/escape handlers below keep the (hidden) popover self-closing,
+       and Log Out stays available through its dedicated dock button and the
+       popover control wired in auth.js. */
+    const accountButton = el('dockAccountButton');
+    accountButton?.addEventListener('click', () => setView('accountsView'));
     const profilePopover = el('profilePopover');
     const popoverClose = el('profilePopoverClose');
     function closeProfilePopover() { if (profilePopover) profilePopover.classList.add('hidden'); }

@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'lso-website-v20260921-accounts-search-v86';
+const CACHE_VERSION = 'lso-website-v20261228-account-button-nav-fix';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const scopeUrl = new URL('./', self.location.href);
