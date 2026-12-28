@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'lso-website-v20261124-access-control-v89';
+const CACHE_VERSION = 'lso-website-v20261228-password-vault-v123';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const SCOPE = new URL('./', self.location.href);
@@ -24,6 +24,8 @@ const CORE_PATHS = [
   './maintenance-mode-v62.js',
   './management-attendance-member-info-v4.js',
   './accounts-search-console-v86.js',
+  './account-password-vault-v123.js',
+  './account-password-vault-v123.css',
   './ui-enhancements.js',
   './dashboard-enhancements.js',
   './renderall-compat-v25.js',
