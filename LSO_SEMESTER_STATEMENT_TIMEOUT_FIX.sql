@@ -90,6 +90,7 @@ declare
     'public.lso_semester_restore_duty_from_log(text)'
   ];
   v_sig   text;
+  v_i     int := 1;
   v_count int := 0;
 begin
   raise notice '===================================================================';
@@ -104,7 +105,8 @@ begin
   -- types). ALTER FUNCTION resolves it directly. Functions that are not yet
   -- installed are skipped with a notice so this never errors on a partial
   -- installation.
-  for v_sig in v_sigs loop
+  while v_i <= array_length(v_sigs, 1) loop
+    v_sig := v_sigs[v_i];
     if to_regprocedure(v_sig) is null then
       raise notice '  SKIP  (not installed yet): %', v_sig;
     else
@@ -112,6 +114,7 @@ begin
       v_count := v_count + 1;
       raise notice '  SET   60s budget : %', v_sig;
     end if;
+    v_i := v_i + 1;
   end loop;
 
   raise notice '';
