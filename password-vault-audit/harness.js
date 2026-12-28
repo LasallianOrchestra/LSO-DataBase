@@ -408,6 +408,18 @@ async function runAdministrator() {
   const revealed = doc.querySelector(`[data-vault-hash="${accountId}"]`)?.textContent || '';
   check('Revealing shows the stored password record', revealed.startsWith('$2a$12$'), revealed.slice(0, 12));
 
+  /* The hash must never be able to look like a readable password. */
+  const cardText = doc.querySelector(`[data-vault-account="${accountId}"]`)?.textContent || '';
+  check('The revealed hash is labelled as the stored hash, not the password',
+    /not the password/i.test(cardText) && /one-way hash/i.test(cardText));
+  check('The reveal button says it shows a hash',
+    /show hash|hide hash/i.test(doc.querySelector(`[data-vault-action="reveal"][data-id="${accountId}"]`)?.textContent || ''),
+    doc.querySelector(`[data-vault-action="reveal"][data-id="${accountId}"]`)?.textContent || '');
+  check('The panel explains how to read the screen',
+    /How to read this screen/i.test(doc.getElementById('accountPasswordVaultNotice')?.textContent || ''));
+  check('The password check is clearly labelled',
+    /check password/i.test(doc.querySelector(`[data-vault-account="${accountId}"] .vault-check-title`)?.textContent || ''));
+
   /* --- checking a password --------------------------------------------- */
   const trainee = seed.accounts.find((account) => account.username === 'trainee.one');
   const traineeCard = doc.querySelector(`[data-vault-account="${trainee.id}"]`);

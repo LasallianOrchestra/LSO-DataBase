@@ -201,6 +201,10 @@
     Use this only to help an account owner who can no longer sign in. The vault
     stays closed until you type your own Administrator password again, and it
     closes again when you leave this page or after 10 minutes.
+    <br><strong>Note:</strong> LSO keeps every password as a one-way hash, so the
+    original text can never be displayed. The vault will let you
+    <strong>check</strong> a password the owner remembers, or
+    <strong>reset</strong> it to a new one.
   </p>
   <form class="vault-unlock-form" id="${UNLOCK_FORM_ID}" autocomplete="off">
     <label class="field vault-unlock-field">
@@ -248,8 +252,9 @@
     const text = !result ? '' : safeText(result.message);
     return `
 <div class="vault-check">
+  <strong class="vault-check-title">Check password</strong>
   <label class="sr-only" for="vaultCheck-${safeText(account.id)}">Type the password of ${safeText(account.username)} to check it</label>
-  <input autocomplete="off" class="vault-check-input" data-vault-check-input="${safeText(account.id)}" id="vaultCheck-${safeText(account.id)}" placeholder="Type the password to check" type="password"/>
+  <input autocomplete="off" class="vault-check-input" data-vault-check-input="${safeText(account.id)}" id="vaultCheck-${safeText(account.id)}" placeholder="Type what the owner remembers, e.g. Batch2026!" type="password"/>
   <button class="small-button" data-vault-action="check" data-id="${safeText(account.id)}" type="button">Check</button>
   <span class="vault-check-result${tone}" data-vault-check-result="${safeText(account.id)}" role="status">${text}</span>
 </div>`;
@@ -301,13 +306,21 @@
   </div>
   <dl class="vault-account-facts">
     <div class="vault-fact">
-      <dt>Password record</dt>
+      <dt>Stored password <span class="vault-fact-hint">(one-way hash)</span></dt>
       <dd>${secret}
         <div class="vault-fact-actions">
-          <button class="small-button" data-vault-action="reveal" data-id="${safeText(account.id)}" type="button">${revealed ? 'Hide' : 'Reveal'}</button>
-          <button class="small-button" data-vault-action="copy" data-id="${safeText(account.id)}" type="button">Copy</button>
+          <button class="small-button" data-vault-action="reveal" data-id="${safeText(account.id)}" type="button">${revealed ? 'Hide hash' : 'Show hash'}</button>
+          <button class="small-button" data-vault-action="copy" data-id="${safeText(account.id)}" type="button">Copy hash</button>
         </div>
         <small class="table-subtext">${safeText(account.passwordAlgorithm || '')}</small>
+        <p class="vault-hash-note">
+          <strong>This is the stored hash, not the password.</strong> LSO keeps every
+          password as a one-way hash, so it can be checked but never read back —
+          that is exactly why it looks like random letters and numbers. Nobody can
+          turn this back into the password, including you. To help an owner who
+          forgot theirs, use <strong>Check password</strong> below or
+          <strong>Reset password</strong>.
+        </p>
       </dd>
     </div>
     <div class="vault-fact">
@@ -387,8 +400,11 @@
     if (state.vaultToken) {
       const notice = el(NOTICE_ID);
       if (notice) {
-        notice.textContent = 'Passwords are stored as one-way bcrypt hashes, so the original text cannot be read back by anyone. '
-          + 'Use Check Password to confirm what an owner remembers, or Reset Password to give them a new one. '
+        notice.innerHTML = '<strong>How to read this screen.</strong> LSO stores every password as a <strong>one-way hash</strong>, '
+          + 'so it can be checked but never read back — the value under &ldquo;Stored password&rdquo; is that hash, and it '
+          + 'looks like random letters because that is what it is. Nobody, including you, can turn it back into the password. '
+          + '<br><strong>To help an owner who forgot theirs:</strong> type what they remember into '
+          + '<strong>Check password</strong> to confirm it, or use <strong>Reset password</strong> to give them a new one. '
           + 'Every action here is written to the Vault Activity list.';
       }
       renderAccountList();
