@@ -116,13 +116,15 @@ check('The vault installer is safe to run again', !reinstallError, reinstallErro
 const adminPassword = 'Adm1nPassword!';
 const traineePassword = 'TraineePass1';
 const staffPassword = 'StaffPass12';
+const memberPassword = 'MemberPass12';
 
 await db.exec(`
 insert into public.lso_accounts (username, display_name, password_hash, role, approval_status, is_default)
 values
   ('lso.admin', 'Amadeus Testado', crypt('${adminPassword}', gen_salt('bf', 12)), 'Administrator', 'Approved', true),
   ('trainee.one', 'Emmanuel Quebral', crypt('${traineePassword}', gen_salt('bf', 12)), 'Trainee/Probationary', 'Approved', false),
-  ('staff.monitor', 'Danica Hidalgo', crypt('${staffPassword}', gen_salt('bf', 12)), 'Staff Account', 'Approved', false);
+  ('staff.monitor', 'Danica Hidalgo', crypt('${staffPassword}', gen_salt('bf', 12)), 'Staff Account', 'Approved', false),
+  ('member.one', 'Carlo Ocampo', crypt('${memberPassword}', gen_salt('bf', 12)), 'Membership', 'Approved', false);
 `);
 
 async function sessionFor(username) {
@@ -184,7 +186,14 @@ check('The vault session is limited to ten minutes', opened.timeoutSeconds === 6
 
 /* --------------------------------------------------------------- vault list */
 const list = (await call('lso_password_vault_list', [vaultToken])).rows[0].result;
-check('The vault lists every account', list.ok === true && list.count === 3, `count ${list.count}`);
+/* The vault is scoped to members, trainees and probationary members. */
+check('The vault lists every member, trainee and probationary member account',
+  list.ok === true && list.count === 2, `count ${list.count}`);
+const listedUsernames = (list.accounts || []).map((account) => account.username);
+check('The vault does not list the Administrator account', !listedUsernames.includes('lso.admin'), listedUsernames.join(', '));
+check('The vault does not list a Staff Account', !listedUsernames.includes('staff.monitor'), listedUsernames.join(', '));
+check('The vault lists a Membership account', listedUsernames.includes('member.one'), listedUsernames.join(', '));
+check('The vault lists a Trainee/Probationary account', listedUsernames.includes('trainee.one'), listedUsernames.join(', '));
 const storedHash = (await db.query(`select password_hash from public.lso_accounts where id = $1`, [traineeRow.id])).rows[0].password_hash;
 const listedTrainee = (list.accounts || []).find((account) => account.id === traineeRow.id);
 check('The vault returns the stored password record for an account', listedTrainee?.passwordHash === storedHash);
@@ -211,6 +220,39 @@ check('The old password stops working', oldStillWorks.matches === false);
 check('The new password works', newWorks.matches === true);
 const sessionsLeft = (await db.query(`select count(*)::int as n from public.lso_sessions where account_id = $1`, [traineeRow.id])).rows[0].n;
 check('The account owner is signed out after a reset', sessionsLeft === 0, `${sessionsLeft} sessions left`);
+
+/* ------------------------------------------------- the scope is enforced */
+const staffRow = (await db.query(`select id from public.lso_accounts where username = 'staff.monitor'`)).rows[0];
+const adminRowForScope = (await db.query(`select id from public.lso_accounts where username = 'lso.admin'`)).rows[0];
+const staffVerify = (await call('lso_password_vault_verify', [vaultToken, staffRow.id, staffPassword])).rows[0].result;
+check('A Staff Account cannot be checked by the vault',
+  staffVerify.ok === false && staffVerify.code === 'out_of_scope', JSON.stringify(staffVerify));
+const staffReset = (await call('lso_password_vault_reset', [vaultToken, staffRow.id, 'ShouldNeverBeSet1'])).rows[0].result;
+check('A Staff Account cannot be reset by the vault',
+  staffReset.ok === false && staffReset.code === 'out_of_scope', JSON.stringify(staffReset));
+const staffHashAfter = (await db.query(`select password_hash from public.lso_accounts where id = $1`, [staffRow.id])).rows[0].password_hash;
+check('The out-of-scope password was not changed',
+  staffHashAfter === (await db.query(`select password_hash from public.lso_accounts where username = 'staff.monitor'`)).rows[0].password_hash
+  && !staffHashAfter.includes('ShouldNeverBeSet1'));
+const adminReset = (await call('lso_password_vault_reset', [vaultToken, adminRowForScope.id, 'ShouldNeverBeSet2'])).rows[0].result;
+check('The Administrator account cannot be reset through the vault',
+  adminReset.ok === false && adminReset.code === 'out_of_scope', JSON.stringify(adminReset));
+const scopeHelper = (await db.query(`
+  select
+    public.lso_password_vault_eligible_role('Membership') as members,
+    public.lso_password_vault_eligible_role('Trainee/Probationary') as trainees,
+    public.lso_password_vault_eligible_role('Administrator') as admins,
+    public.lso_password_vault_eligible_role('General Secretary') as secretaries,
+    public.lso_password_vault_eligible_role('Staff Account') as staff
+`)).rows[0];
+check('The scope rule covers exactly members, trainees and probationary members',
+  scopeHelper.members === true && scopeHelper.trainees === true
+  && scopeHelper.admins === false && scopeHelper.secretaries === false && scopeHelper.staff === false,
+  JSON.stringify(scopeHelper));
+const scopeHelperPrivilege = (await db.query(
+  `select has_function_privilege('anon', 'public.lso_password_vault_eligible_role(text)', 'EXECUTE') as allowed`
+)).rows[0].allowed;
+check('The scope helper is unreachable for the browser role', scopeHelperPrivilege === false);
 
 /* ------------------------------------------------------- locked / expired */
 await call('lso_password_vault_lock', [vaultToken]);

@@ -879,6 +879,68 @@
     return client;
   }
 
+  // V123 — the Administrator Account Password Vault.
+  // The vault is the only feature in the application that may touch password
+  // records, so it does NOT reach into the shared Supabase client directly.
+  // It calls these seven functions and nothing else, through one narrow
+  // wrapper. That keeps the whole privileged surface of the vault in a single
+  // readable place instead of spread across page scripts.
+  //
+  // The vault does NOT use the shared rpc() helper, because the shared helper
+  // rewrites every database error into a shared-data message and records it
+  // as a System Error. A closed or expired vault is a normal, expected state
+  // for the Administrator, and the vault has its own precise wording ("The
+  // Password Vault is locked...", "run LSO_PASSWORD_VAULT_V123.sql"). This
+  // wrapper therefore passes the database message through untouched and only
+  // guards the two things that really matter: the function allowlist below,
+  // and a token that is obviously missing or malformed.
+  const VAULT_RPC_NAMES = Object.freeze({
+    unlock: 'lso_password_vault_unlock',
+    lock: 'lso_password_vault_lock',
+    status: 'lso_password_vault_status',
+    list: 'lso_password_vault_list',
+    verify: 'lso_password_vault_verify',
+    reset: 'lso_password_vault_reset',
+    audit: 'lso_password_vault_audit'
+  });
+
+  async function vaultRpc(action, params = {}) {
+    const name = VAULT_RPC_NAMES[action];
+    if (!name) throw new Error('That Password Vault action is not available.');
+    if (!configured || !client) throw new Error('Supabase is not configured.');
+    // Both the session token (unlock) and the vault token (everything else)
+    // are long random strings. A short one is never valid, so the request is
+    // refused here instead of being sent to the database.
+    const token = String(params.p_vault_token ?? params.p_token ?? '');
+    if (token.length < 32) {
+      const localError = new Error('The Password Vault is locked. Unlock it again to continue.');
+      localError.code = 'AUTH_SESSION_INVALID';
+      localError.rpc = name;
+      localError.isLocalSessionRejection = true;
+      throw localError;
+    }
+    const { data, error } = await client.rpc(name, params);
+    if (error) {
+      const message = String(error?.message || error?.details || error?.hint || 'Unknown database error');
+      const wrapped = new Error(message);
+      wrapped.rpc = name;
+      wrapped.technicalMessage = message;
+      throw wrapped;
+    }
+    markConnectionSuccess();
+    return data;
+  }
+
+  const passwordVault = {
+    unlock: (sessionToken, adminPassword) => vaultRpc('unlock', { p_token: sessionToken, p_password: adminPassword }),
+    lock: (vaultToken) => vaultRpc('lock', { p_vault_token: vaultToken }),
+    status: (vaultToken) => vaultRpc('status', { p_vault_token: vaultToken }),
+    list: (vaultToken) => vaultRpc('list', { p_vault_token: vaultToken }),
+    verify: (vaultToken, accountId, candidate) => vaultRpc('verify', { p_vault_token: vaultToken, p_account_id: accountId, p_password: candidate }),
+    reset: (vaultToken, accountId, newPassword) => vaultRpc('reset', { p_vault_token: vaultToken, p_account_id: accountId, p_new_password: newPassword }),
+    audit: (vaultToken, limit) => vaultRpc('audit', { p_vault_token: vaultToken, p_limit: limit })
+  };
+
   function isMissingV82HealthRpc(error) {
     const raw = `${error?.technicalMessage || ''} ${error?.message || ''}`;
     return error?.rpc === 'lso_sync_health_v82' && /function .* does not exist|could not find the function|schema cache|required database function is missing/i.test(raw);
@@ -2274,6 +2336,7 @@
     canReviewDuty: canReviewDutyPunches,
     getCollectionPage,
     getV69Capabilities,
+    passwordVault,
     getNotificationPreferences,
     saveNotificationPreferences,
     saveRoleNotificationPreferences,

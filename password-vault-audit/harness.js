@@ -57,6 +57,8 @@ window.__lsoVaultMock = (function () {
   var AUDIT = [];
   var LOCKS = [];
   var COUNTER = 0;
+  var LAST_TOKEN = '';
+  var PATCH_MISSING = false;
 
   /* A deterministic, one-way-looking digest. It can be checked but, exactly
      like the real bcrypt record, it cannot be turned back into the password. */
@@ -99,6 +101,14 @@ window.__lsoVaultMock = (function () {
     return null;
   }
 
+  /* The vault only covers members, trainees and probationary members. This
+     mirrors lso_password_vault_eligible_role() in LSO_PASSWORD_VAULT_V123.sql
+     exactly, so the page is driven against the same scope the real database
+     enforces. Officer and Staff Accounts are out of scope. */
+  function isEligible(account) {
+    return Boolean(account) && (account.role === 'Membership' || account.role === 'Trainee/Probationary');
+  }
+
   function writeAudit(adminId, adminUsername, action, targetId, targetUsername, detail) {
     AUDIT.unshift({
       id: 'audit-' + (++COUNTER),
@@ -126,7 +136,8 @@ window.__lsoVaultMock = (function () {
   return {
     /* Set by the harness to simulate a project where the SQL patch has not
        been applied yet: the database answers "function ... does not exist". */
-    patchMissing: false,
+    get patchMissingState() { return PATCH_MISSING; },
+    set patchMissingState(value) { PATCH_MISSING = Boolean(value); },
     seed: function (plainById) {
       PLAIN = plainById || {};
       HASH = {};
@@ -138,8 +149,14 @@ window.__lsoVaultMock = (function () {
     auditEntries: function () { return AUDIT.slice(); },
     lockCalls: function () { return LOCKS.slice(); },
     openSessions: function () { return Object.keys(SESSIONS).length; },
+    lastToken: function () { return LAST_TOKEN; },
 
     unlock: function (params) {
+      /* The "database patch is missing" scenario: the function does not exist
+         in the database, so the call fails the way a missing RPC fails. */
+      if (PATCH_MISSING) {
+        throw new Error('function public.lso_password_vault_unlock(text, text) does not exist');
+      }
       var token = String((params && params.p_token) || '');
       var match = /^mock-session-(.+)-[0-9a-f]{32}$/.exec(token);
       var username = match ? match[1] : '';
@@ -155,7 +172,12 @@ window.__lsoVaultMock = (function () {
       Object.keys(SESSIONS).forEach(function (key) {
         if (SESSIONS[key].adminId === admin.id) delete SESSIONS[key];
       });
-      var vaultToken = 'mock-vault-token-' + (++COUNTER);
+      /* The real vault token is 64 random hex characters (gen_random_bytes(32)
+         encoded as hex), and the database refuses anything shorter than 32
+         characters. The mock issues a realistic one so the page is driven
+         against the same shape the real server accepts. */
+      var vaultToken = 'mock-vault-token-' + ('0' + (++COUNTER)).slice(-4) + '-' + 'f'.repeat(32);
+      LAST_TOKEN = vaultToken;
       SESSIONS[vaultToken] = { adminId: admin.id, expiresAt: Date.now() + 600000, verifyAttempts: 0 };
       writeAudit(admin.id, admin.username, 'unlock', '', '', 'Password Vault opened');
       return { ok: true, vaultToken: vaultToken, expiresAt: new Date(Date.now() + 600000).toISOString(), timeoutSeconds: 600, adminUsername: admin.username };
@@ -179,7 +201,7 @@ window.__lsoVaultMock = (function () {
 
     list: function (params) {
       var vault = requireVault(params && params.p_vault_token);
-      var rows = (window.__mockSeed.accounts || []).map(function (account) {
+      var rows = (window.__mockSeed.accounts || []).filter(isEligible).map(function (account) {
         return {
           id: account.id,
           username: account.username,
@@ -196,13 +218,14 @@ window.__lsoVaultMock = (function () {
         };
       });
       writeAudit(vault.admin.id, vault.admin.username, 'view', '', '', 'Viewed the account password records');
-      return { ok: true, count: rows.length, accounts: rows, notice: 'Passwords are stored as one-way bcrypt hashes.' };
+      return { ok: true, count: rows.length, accounts: rows, scope: 'Members, trainees and probationary members only', notice: 'Passwords are stored as one-way bcrypt hashes.' };
     },
 
     verify: function (params) {
       var vault = requireVault(params && params.p_vault_token);
       var target = accountById(params && params.p_account_id);
       if (!target) return { ok: false, code: 'not_found', message: 'That account could not be found.' };
+      if (!isEligible(target)) return { ok: false, code: 'out_of_scope', message: 'The Password Vault only covers member, trainee and probationary member accounts.' };
       var matches = HASH[target.id] === digest(String((params && params.p_password) || ''));
       writeAudit(vault.admin.id, vault.admin.username, 'verify', target.id, target.username, matches ? 'Password confirmed for this account' : 'Password did not match for this account');
       return {
@@ -218,6 +241,7 @@ window.__lsoVaultMock = (function () {
       var vault = requireVault(params && params.p_vault_token);
       var target = accountById(params && params.p_account_id);
       if (!target) return { ok: false, code: 'not_found', message: 'That account could not be found.' };
+      if (!isEligible(target)) return { ok: false, code: 'out_of_scope', message: 'The Password Vault only covers member, trainee and probationary member accounts.' };
       var next = String((params && params.p_new_password) || '');
       if (next.length < 6) return { ok: false, code: 'weak_password', message: 'The new password must be at least 6 characters long.' };
       PLAIN[target.id] = next;
@@ -249,20 +273,11 @@ function buildShimFor() {
     .replace(
       "case 'lso_login': return { ok: true, token: 'mock-token-administrator', account: accounts()[0] };",
       "case 'lso_login': { var list = accounts(); var wanted = list.filter(function(a){ return a.username === (params && params.p_username); }); return { ok: true, token: window.__lsoSessionToken((wanted[0] || list[0]).username), account: wanted[0] || list[0] }; }"
-    )
-    .replace(
-      "case 'lso_sync_health_v82': return { ok: true, synchronized: true };\n      default: return { ok: true };",
-      `case 'lso_sync_health_v82': return { ok: true, synchronized: true };
-      case 'lso_password_vault_unlock': if (window.__lsoVaultMock.patchMissing) throw new Error('function public.lso_password_vault_unlock(text, text) does not exist'); return window.__lsoVaultMock.unlock(params);
-      case 'lso_password_vault_lock': return window.__lsoVaultMock.lock(params);
-      case 'lso_password_vault_status': return window.__lsoVaultMock.status(params);
-      case 'lso_password_vault_list': return window.__lsoVaultMock.list(params);
-      case 'lso_password_vault_verify': return window.__lsoVaultMock.verify(params);
-      case 'lso_password_vault_reset': return window.__lsoVaultMock.reset(params);
-      case 'lso_password_vault_audit': return window.__lsoVaultMock.audit(params);
-      default: return { ok: true };`
     );
-  if (!replaced.includes('__lsoVaultMock.unlock')) throw new Error('shim replacement for the vault functions did not apply');
+  /* The shared mock delegates the seven vault calls to window.__lsoVaultMock
+     when it is installed, so the richer test double below stays in charge of
+     the vault behaviour. */
+  if (!replaced.includes('vaultOverride')) throw new Error('the shared mock does not support the vault test double');
   return replaced;
 }
 
@@ -329,7 +344,7 @@ async function boot({ username, patchMissing = false }) {
     plain[account.id] = index === 0 ? LOGIN_PASSWORD : `SeededPassword${index}!`;
   });
   window.__lsoVaultMock.seed(plain);
-  window.__lsoVaultMock.patchMissing = Boolean(patchMissing);
+  window.__lsoVaultMock.patchMissingState = Boolean(patchMissing);
 
   const user = doc.getElementById('loginUsername');
   const password = doc.getElementById('loginPassword');
@@ -396,7 +411,15 @@ async function runAdministrator() {
   await sleep(700);
   check('The correct Administrator password unlocks the vault', Boolean(doc.getElementById('accountPasswordVaultList')));
   const cards = doc.querySelectorAll('.vault-account-card');
-  check('Every account is listed in the vault', cards.length === seed.accounts.length, `${cards.length} of ${seed.accounts.length}`);
+  /* The vault is scoped to members, trainees and probationary members. */
+  const eligible = seed.accounts.filter((account) => account.role === 'Membership' || account.role === 'Trainee/Probationary');
+  check('Every member, trainee and probationary member account is listed in the vault',
+    cards.length === eligible.length, `${cards.length} of ${eligible.length}`);
+  const listedUsernames = [...cards].map((card) => card.querySelector('.table-subtext')?.textContent?.split('·')[0]?.trim() || '');
+  const outOfScope = seed.accounts.filter((account) => account.role !== 'Membership' && account.role !== 'Trainee/Probationary');
+  check('No officer or Staff Account is listed in the vault',
+    outOfScope.every((account) => !listedUsernames.includes(`@${account.username}`)),
+    outOfScope.map((account) => account.username).join(', '));
   check('The password record is masked until it is revealed', !doc.body.innerHTML.includes('$2a$12$'));
   check('The unlock time is shown', /Unlocked/.test(doc.getElementById('accountPasswordVaultCountdown')?.textContent || ''), doc.getElementById('accountPasswordVaultCountdown')?.textContent);
 
@@ -436,6 +459,27 @@ async function runAdministrator() {
   await sleep(400);
   const badText = doc.querySelector(`[data-vault-check-result="${trainee.id}"]`)?.textContent || '';
   check('A wrong password is rejected', /is not correct for this account/i.test(badText), badText);
+
+  /* --- the scope holds even when an out-of-scope account is named ----- */
+  /* The Administrator may not use the vault to check or reset an officer or
+     Staff Account, even by asking for it directly. */
+  const staff = seed.accounts.find((account) => account.role === 'Staff Account');
+  const directCheck = window.__lsoVaultMock.verify({
+    p_vault_token: window.__lsoVaultMock.lastToken(),
+    p_account_id: staff.id,
+    p_password: 'anything'
+  });
+  check('A Staff Account cannot be checked by the vault',
+    directCheck.ok === false && directCheck.code === 'out_of_scope', JSON.stringify(directCheck).slice(0, 120));
+  const directReset = window.__lsoVaultMock.reset({
+    p_vault_token: window.__lsoVaultMock.lastToken(),
+    p_account_id: staff.id,
+    p_new_password: 'ShouldNeverBeSet1'
+  });
+  check('A Staff Account cannot be reset by the vault',
+    directReset.ok === false && directReset.code === 'out_of_scope', JSON.stringify(directReset).slice(0, 120));
+  check('The out-of-scope password was not changed',
+    window.__lsoVaultMock.plainOf(staff.id) !== 'ShouldNeverBeSet1');
 
   /* --- resetting a password -------------------------------------------- */
   const target = doc.querySelector(`[data-vault-account="${trainee.id}"]`);

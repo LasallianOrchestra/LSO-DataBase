@@ -7,7 +7,9 @@
     "database": "node database-check.mjs",
     "page": "node harness.js",
     "style": "node style-check.mjs",
-    "audit": "node style-check.mjs && node database-check.mjs && node harness.js"
+    "mock": "node mock-check.mjs",
+    "client": "node client-check.mjs",
+    "audit": "node style-check.mjs && node client-check.mjs && node database-check.mjs && node mock-check.mjs && node harness.js"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",

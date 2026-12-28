@@ -7,6 +7,18 @@ function buildShim(seed) {
 (function () {
   var SEED = ${JSON.stringify(seed)};
   window.__mockRpcLog = [];
+  /* Password Vault mock state — the vault has a real unlock/lock lifecycle. */
+  var VAULT_TOKEN = '';
+  var VAULT_AUDIT = [];
+  /* A test harness may install a richer vault double. When it does, the vault
+     calls are delegated to it instead of the built-in behaviour, so there is
+     exactly one place that decides what the vault does. */
+  function vaultOverride(action, params) {
+    var override = window.__lsoVaultMock;
+    if (!override || typeof override[action] !== 'function') return null;
+    var result = override[action](params);
+    return result === undefined ? null : result;
+  }
   function state() { return JSON.parse(JSON.stringify(SEED.state)); }
   function accounts() { return JSON.parse(JSON.stringify(SEED.accounts)); }
   function rpcData(name, params) {
@@ -43,6 +55,120 @@ function buildShim(seed) {
       case 'lso_review_duty_entry': case 'lso_review_duty_punch': return { ok: true };
       case 'lso_duty_time_in': case 'lso_duty_time_out': return { ok: true };
       case 'lso_sync_health_v82': return { ok: true, synchronized: true };
+
+      /* ---------------------------------------------------- Password Vault
+         The vault has its own lifecycle (unlock -> use -> lock) and its own
+         scope (members, trainees and probationary members only). A generic
+         "{ ok: true }" would hide both, so the mock models them properly. */
+      case 'lso_password_vault_unlock': {
+        var unlockOverride = vaultOverride('unlock', params);
+        if (unlockOverride !== null) return unlockOverride;
+        var admin = accounts().find(function (a) { return a.role === 'Administrator'; });
+        if (!admin) return { ok: false, code: 'invalid_password', message: 'That password is not correct. Type your Administrator password again.' };
+        if (!params || !params.p_password) return { ok: false, code: 'invalid_password', message: 'That password is not correct. Type your Administrator password again.' };
+        var vaultToken = 'mock-vault-' + 'a'.repeat(56);
+        VAULT_TOKEN = vaultToken;
+        VAULT_AUDIT.push({ action: 'unlock', adminUsername: admin.username, targetUsername: '', detail: 'Password Vault opened', createdAt: new Date().toISOString() });
+        return {
+          ok: true,
+          vaultToken: vaultToken,
+          expiresAt: new Date(Date.now() + 600000).toISOString(),
+          timeoutSeconds: 600,
+          adminUsername: admin.username
+        };
+      }
+      case 'lso_password_vault_lock': {
+        var lockOverride = vaultOverride('lock', params);
+        if (lockOverride !== null) return lockOverride;
+        if (!VAULT_TOKEN || (params && params.p_vault_token) !== VAULT_TOKEN) return false;
+        VAULT_TOKEN = '';
+        return true;
+      }
+      case 'lso_password_vault_status': {
+        var statusOverride = vaultOverride('status', params);
+        if (statusOverride !== null) return statusOverride;
+        if (!VAULT_TOKEN || (params && params.p_vault_token) !== VAULT_TOKEN) {
+          return { ok: false, code: 'locked', message: 'The Password Vault is locked. Unlock it again to continue.' };
+        }
+        return {
+          ok: true,
+          adminUsername: 'lso.admin',
+          expiresAt: new Date(Date.now() + 600000).toISOString(),
+          timeoutSeconds: 600
+        };
+      }
+      case 'lso_password_vault_list': {
+        var listOverride = vaultOverride('list', params);
+        if (listOverride !== null) return listOverride;
+        if (!VAULT_TOKEN || (params && params.p_vault_token) !== VAULT_TOKEN) {
+          return { ok: false, code: 'locked', message: 'The Password Vault is locked. Unlock it again to continue.' };
+        }
+        /* Scope: members, trainees and probationary members only. */
+        var scoped = accounts().filter(function (a) { return a.role === 'Membership' || a.role === 'Trainee/Probationary'; });
+        VAULT_AUDIT.push({ action: 'view', adminUsername: 'lso.admin', targetUsername: '', detail: 'Viewed the account password records', createdAt: new Date().toISOString() });
+        return {
+          ok: true,
+          count: scoped.length,
+          accounts: scoped.map(function (a) {
+            return {
+              id: a.id,
+              username: a.username,
+              displayName: a.displayName || a.name || a.username,
+              email: a.email || '',
+              role: a.role,
+              approvalStatus: a.approvalStatus || 'Approved',
+              disabled: false,
+              isDefault: false,
+              memberId: a.memberId || '',
+              passwordHash: a.passwordHash || ('$2a$12$mockhash' + String(a.id || '').slice(0, 10)),
+              passwordAlgorithm: 'bcrypt (pgcrypto, cost 12)',
+              passwordSetAt: new Date().toISOString()
+            };
+          }),
+          scope: 'Members, trainees and probationary members only',
+          notice: 'Passwords are stored as one-way bcrypt hashes. The original text cannot be read back by anyone.'
+        };
+      }
+      case 'lso_password_vault_verify': {
+        var verifyOverride = vaultOverride('verify', params);
+        if (verifyOverride !== null) return verifyOverride;
+        if (!VAULT_TOKEN || (params && params.p_vault_token) !== VAULT_TOKEN) {
+          return { ok: false, code: 'locked', message: 'The Password Vault is locked. Unlock it again to continue.' };
+        }
+        var target = accounts().find(function (a) { return a.id === params.p_account_id; });
+        if (!target) return { ok: false, code: 'not_found', message: 'That account is no longer available.' };
+        /* The database refuses out-of-scope accounts before anything else. */
+        if (target.role !== 'Membership' && target.role !== 'Trainee/Probationary') {
+          return { ok: false, code: 'out_of_scope', message: 'The Password Vault only covers member, trainee and probationary member accounts.' };
+        }
+        VAULT_AUDIT.push({ action: 'verify', adminUsername: 'lso.admin', targetUsername: target.username, detail: 'Checked a password', createdAt: new Date().toISOString() });
+        return { ok: true, matches: true, accountId: target.id, username: target.username };
+      }
+      case 'lso_password_vault_reset': {
+        var resetOverride = vaultOverride('reset', params);
+        if (resetOverride !== null) return resetOverride;
+        if (!VAULT_TOKEN || (params && params.p_vault_token) !== VAULT_TOKEN) {
+          return { ok: false, code: 'locked', message: 'The Password Vault is locked. Unlock it again to continue.' };
+        }
+        var resetTarget = accounts().find(function (a) { return a.id === params.p_account_id; });
+        if (!resetTarget) return { ok: false, code: 'not_found', message: 'That account is no longer available.' };
+        if (resetTarget.role !== 'Membership' && resetTarget.role !== 'Trainee/Probationary') {
+          return { ok: false, code: 'out_of_scope', message: 'The Password Vault only covers member, trainee and probationary member accounts.' };
+        }
+        if (!params.p_new_password || String(params.p_new_password).length < 6) {
+          return { ok: false, code: 'weak_password', message: 'The new password must be at least 6 characters long.' };
+        }
+        VAULT_AUDIT.push({ action: 'reset', adminUsername: 'lso.admin', targetUsername: resetTarget.username, detail: 'Reset a password', createdAt: new Date().toISOString() });
+        return { ok: true, accountId: resetTarget.id, username: resetTarget.username, sessionsRevoked: 1 };
+      }
+      case 'lso_password_vault_audit': {
+        var auditOverride = vaultOverride('audit', params);
+        if (auditOverride !== null) return auditOverride;
+        if (!VAULT_TOKEN || (params && params.p_vault_token) !== VAULT_TOKEN) {
+          return { ok: false, code: 'locked', message: 'The Password Vault is locked. Unlock it again to continue.' };
+        }
+        return { ok: true, entries: VAULT_AUDIT.slice(-20).reverse() };
+      }
       default: return { ok: true };
     }
   }

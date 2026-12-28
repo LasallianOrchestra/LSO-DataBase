@@ -14,9 +14,11 @@
           again. The database checks it against the same bcrypt hash the
           sign-in form uses and issues a short-lived vault token. Nothing is
           shown before that succeeds.
-       2. VIEW   — every account is listed with its stored password record
-          (the bcrypt hash), the date the password was last set, and the
-          account's role and access status.
+       2. VIEW   — every MEMBER, TRAINEE and PROBATIONARY MEMBER account is
+          listed with its stored password record (the bcrypt hash), the date
+          the password was last set, and the account's role and access
+          status. Officer and Staff Accounts are outside the scope of this
+          vault and are never listed, checked or reset through it.
        3. HELP   — two recovery actions per account:
             * Check Password  — tests a candidate password against the
               account, so the Administrator can confirm what the owner
@@ -41,6 +43,10 @@
        page reload or a shared computer.
      - Every read, check and reset goes through the database with that token,
        so the protection cannot be skipped by calling the database directly.
+     - The scope is MEMBERS, TRAINEES and PROBATIONARY MEMBERS only. The rule
+       is enforced in the database (lso_password_vault_eligible_role), so an
+       officer or staff account cannot be reached even by calling the vault
+       functions directly.
      - Nothing is shown to anybody who is not the signed-in Administrator:
        the button carries the admin-only class and the module re-checks the
        role before every action.
@@ -163,12 +169,21 @@
     return raw;
   }
 
-  async function rpc(name, params = {}) {
-    const client = window.LSOCloud?.client;
-    if (!client) throw new Error('The shared database connection is not ready.');
-    const { data, error } = await client.rpc(name, params);
-    if (error) throw new Error(vaultErrorMessage(error));
-    return data;
+  /* Every database call the vault makes goes through the narrow wrapper the
+     cloud layer exposes (window.LSOCloud.passwordVault). The vault never
+     touches the shared Supabase client itself, so the only database
+     functions it can reach are the seven vault functions, and each one only
+     accepts the arguments it needs. */
+  async function vaultCall(method, args = []) {
+    const vault = window.LSOCloud?.passwordVault;
+    if (!vault || typeof vault[method] !== 'function') {
+      throw new Error('The shared database connection is not ready.');
+    }
+    try {
+      return await vault[method](...args);
+    } catch (error) {
+      throw new Error(vaultErrorMessage(error));
+    }
   }
 
   /* --------------------------------------------------------------- render */
@@ -201,6 +216,9 @@
     Use this only to help an account owner who can no longer sign in. The vault
     stays closed until you type your own Administrator password again, and it
     closes again when you leave this page or after 10 minutes.
+    <br><strong>Scope:</strong> this vault covers <strong>members, trainees and
+    probationary members</strong> only. Officer and Staff Accounts are not
+    listed and cannot be checked or reset here.
     <br><strong>Note:</strong> LSO keeps every password as a one-way hash, so the
     original text can never be displayed. The vault will let you
     <strong>check</strong> a password the owner remembers, or
@@ -370,7 +388,8 @@
     if (!list) return;
     captureInputs();
     if (!state.accounts.length) {
-      list.innerHTML = '<p class="vault-empty">No accounts were returned.</p>';
+      list.innerHTML = '<p class="vault-empty">No member, trainee or probationary member accounts were returned. '
+        + 'Officer and Staff Accounts are outside the scope of this vault.</p>';
       return;
     }
     list.innerHTML = state.accounts.map(accountMarkup).join('');
@@ -405,6 +424,7 @@
           + 'looks like random letters because that is what it is. Nobody, including you, can turn it back into the password. '
           + '<br><strong>To help an owner who forgot theirs:</strong> type what they remember into '
           + '<strong>Check password</strong> to confirm it, or use <strong>Reset password</strong> to give them a new one. '
+          + 'Only member, trainee and probationary member accounts appear here. '
           + 'Every action here is written to the Vault Activity list.';
       }
       renderAccountList();
@@ -476,7 +496,7 @@
     state.checkInputs.clear();
     clearTicker();
     if (token) {
-      rpc('lso_password_vault_lock', { p_vault_token: token }).catch(() => undefined);
+      vaultCall('lock', [token]).catch(() => undefined);
     }
     if (refs.host && state.open) refs.host.innerHTML = lockedMarkup();
     setMessage(reason, Boolean(reason));
@@ -500,10 +520,7 @@
     if (submit) submit.disabled = true;
     setMessage('Checking your Administrator password…');
     try {
-      const result = await rpc('lso_password_vault_unlock', {
-        p_token: token,
-        p_password: password
-      });
+      const result = await vaultCall('unlock', [token, password]);
       if (!result?.ok) {
         /* The typed password is never left sitting in the page. */
         const failedInput = el(UNLOCK_INPUT_ID);
@@ -534,8 +551,8 @@
     if (!state.vaultToken) return;
     try {
       const [list, audit] = await Promise.all([
-        rpc('lso_password_vault_list', { p_vault_token: state.vaultToken }),
-        rpc('lso_password_vault_audit', { p_vault_token: state.vaultToken, p_limit: 25 })
+        vaultCall('list', [state.vaultToken]),
+        vaultCall('audit', [state.vaultToken, 25])
       ]);
       state.accounts = Array.isArray(list?.accounts) ? list.accounts : [];
       state.audit = Array.isArray(audit?.entries) ? audit.entries : [];
@@ -571,11 +588,7 @@
     const account = findAccount(accountId);
     if (!account) return;
     try {
-      const result = await rpc('lso_password_vault_verify', {
-        p_vault_token: state.vaultToken,
-        p_account_id: account.id,
-        p_password: candidate
-      });
+      const result = await vaultCall('verify', [state.vaultToken, account.id, candidate]);
       state.checks.set(account.id, {
         matched: Boolean(result?.matches),
         message: result?.message || (result?.matches ? 'That password is correct.' : 'That password is not correct.')
@@ -595,7 +608,7 @@
   async function refreshAudit() {
     if (!state.vaultToken) return;
     try {
-      const audit = await rpc('lso_password_vault_audit', { p_vault_token: state.vaultToken, p_limit: 25 });
+      const audit = await vaultCall('audit', [state.vaultToken, 25]);
       state.audit = Array.isArray(audit?.entries) ? audit.entries : [];
       renderAudit();
     } catch { /* The activity list is informational only. */ }
@@ -606,11 +619,7 @@
     const account = findAccount(accountId);
     if (!account) return;
     try {
-      const result = await rpc('lso_password_vault_reset', {
-        p_vault_token: state.vaultToken,
-        p_account_id: account.id,
-        p_new_password: newPassword
-      });
+      const result = await vaultCall('reset', [state.vaultToken, account.id, newPassword]);
       if (!result?.ok) {
         notify(result?.message || 'The password could not be reset.', true);
         state.resetStage.delete(account.id);
