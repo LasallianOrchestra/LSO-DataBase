@@ -2883,3 +2883,156 @@ html[data-lso-theme="night"] .popover-close:hover { background: var(--lso-line);
 html[data-lso-theme="night"] .popover-item { color: var(--ink); }
 html[data-lso-theme="night"] .popover-item:hover { background: var(--lso-line); }
 html[data-lso-theme="night"] .popover-avatar { background: var(--lso-line); color: var(--ink); }
+
+/* ===========================================================================
+   V124 — Custom Icon Studio (centralized global icon pack)
+   A custom icon replaces ONLY the glyph inside an existing slot element.
+   Every slot keeps its own box, padding, radius, and alignment, so panels,
+   the dashboard, and the navigation dock keep their exact dimensions.
+   =========================================================================== */
+.lso-custom-icon {
+  display: block;
+  width: 1em;
+  height: 1em;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Navigation dock — same 22px icon box as the default SVGs (20/19 on small
+   screens, matching the responsive rules above). */
+.floating-island .dock-item .lso-custom-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+@media (max-width: 920px) {
+  .floating-island .dock-item .lso-custom-icon { width: 20px; height: 20px; }
+}
+@media (max-width: 640px) {
+  .floating-island .dock-item .lso-custom-icon { width: 19px; height: 19px; }
+}
+
+/* Notification bell — identical box to svg.notification-bell-icon (21px). */
+.notification-button .lso-custom-icon { width: 21px; height: 21px; }
+
+/* Dashboard quick actions — 36px tile, glyph occupied ~17px. */
+.quick-action-icon .lso-custom-icon { width: 19px; height: 19px; }
+
+/* Duty cards — 34px tile. */
+.duty-card-icon .lso-custom-icon { width: 19px; height: 19px; }
+
+/* Data & Recovery cards — 54px tile, replaced a ~15px bold label. */
+.action-icon .lso-custom-icon { width: 26px; height: 26px; }
+
+/* System error notice — 54px tile (46px mobile), replaced a ~26px glyph. */
+.system-error-icon .lso-custom-icon { width: 27px; height: 27px; }
+@media (max-width: 640px) {
+  .system-error-icon .lso-custom-icon { width: 24px; height: 24px; }
+}
+
+/* Icon Studio panel (Dashboard view). Management stays Administrator-only;
+   every other account simply receives the shared icons. */
+.icon-studio-panel { margin-bottom: 20px; }
+.icon-studio-sync {
+  align-self: center;
+  flex: 0 0 auto;
+  max-width: 320px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--lso-surface-selected, #EAF4EF);
+  color: var(--lso-secondary, #16624B);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.icon-studio-sync.warn { background: #FDEBED; color: #9B3040; }
+.icon-studio-groups { display: grid; gap: 14px; margin: 4px 0 14px; }
+.icon-studio-group-title {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--lso-text-muted, #566B63);
+}
+.icon-studio-grid { margin-bottom: 0; }
+.icon-studio-option { position: relative; }
+.icon-studio-flag {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.icon-studio-flag.default { background: transparent; color: var(--lso-text-muted, #566B63); }
+.icon-studio-flag.custom { background: var(--lso-dock-active-bg, #2F7D4F); color: #fff; }
+.icon-studio-row { align-items: stretch; }
+.icon-studio-preview {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 210px;
+  min-height: 96px;
+  padding: 10px;
+  border-radius: 18px;
+  border: 1px dashed var(--lso-line, #CBE0D3);
+  background-color: #fff;
+  /* Transparency checkerboard so PNG/WebP alpha is obvious before applying. */
+  background-image: repeating-conic-gradient(#EDF3EF 0% 25%, #FFFFFF 0% 50%);
+  background-size: 16px 16px;
+}
+.icon-studio-preview-figure {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  text-align: center;
+}
+.icon-studio-preview-figure figcaption {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--lso-text-muted, #566B63);
+  max-width: 92px;
+  line-height: 1.25;
+}
+.icon-studio-preview-canvas {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--lso-line, #CBE0D3);
+  border-radius: 14px;
+  padding: 6px;
+}
+.icon-studio-preview-canvas img { width: 40px; height: 40px; object-fit: contain; display: block; }
+.icon-studio-preview-canvas svg { width: 22px; height: 22px; }
+.icon-studio-preview-actual .icon-studio-preview-canvas { background: var(--lso-surface-selected, #EAF4EF); }
+.icon-studio-controls { display: grid; gap: 8px; align-content: center; }
+.icon-studio-selected { margin: 0; font-size: 12px; font-weight: 700; color: var(--lso-text, #18312A); }
+.icon-studio-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.icon-studio-status { margin-top: 10px; }
+.icon-studio-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--lso-line, #CBE0D3);
+}
+@media (max-width: 680px) {
+  .icon-studio-row { flex-direction: column; align-items: stretch; }
+  .icon-studio-preview { min-width: 0; width: 100%; }
+  .icon-studio-sync { max-width: 100%; white-space: normal; text-align: center; }
+}

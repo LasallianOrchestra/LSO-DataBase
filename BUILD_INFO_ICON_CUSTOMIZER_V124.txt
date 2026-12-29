@@ -1,0 +1,54 @@
+LSO CUSTOM ICON STUDIO (V124)
+Build: 2026.12.29-icon-studio-v124
+Website version: 8.4.0
+Base: V122 dock icon customizer / V123 password vault / V89 access control
+
+Scope:
+- Replaces the per-device V122 dock icon customizer with ONE centralized,
+  website-wide icon pack. The Administrator uploads, previews, and applies
+  custom icons for the navigation dock (12 slots), dashboard quick actions
+  (5), panel and card icons (10), and system/status icons (2) — 29 slots in
+  total. Every account and device receives the same pack automatically;
+  icon customization is never account-specific and never requires any user
+  to configure anything.
+
+Global design synchronization:
+- Icons are stored once in the shared database (lso_icon_pack, installed by
+  LSO_ICON_CUSTOMIZER_V124_INSTALL.sql) as self-contained inline data URLs,
+  with a shared revision counter (lso_icon_pack_meta).
+- Delivery: realtime push on the revision row (when Supabase Realtime is
+  enabled) + a 20-second revision poll + immediate checks on shared-state
+  events, tab visibility, and reconnect. Local cache (lso_icon_pack_cache_v1)
+  gives instant load and offline support; cross-tab sync via the storage
+  event; an 8-second sweep re-applies icons if any module re-renders a slot.
+- Safety: data URLs cannot 404; failed slots restore their default markup;
+  images are square-cropped and downscaled to the exact existing icon boxes
+  (22/20/19px dock, 19px glyphs, 21px bell, 26-27px card icons) so layout,
+  dimensions, spacing, and alignment are unchanged in light and night mode.
+
+Database migration: LSO_ICON_CUSTOMIZER_V124_INSTALL.sql (required, run once)
+- Additive and idempotent. Two new tables, three functions
+  (lso_save_icon / lso_fetch_icon_pack / lso_reset_all_icons), public read
+  RLS, Administrator-gated writes through the same
+  lso_session_account_id(token, require_admin => true) used by every other
+  administrator feature. No existing table, column, record, or setting is
+  modified. Ends with a JSON verification block (all checks true).
+
+Permissions:
+- Manage: Administrator only (studio panel carries .admin-only; every write
+  RPC re-verifies the Administrator role in the database).
+- View: every approved account receives the shared icons automatically.
+
+Removed behavior:
+- The V122 personal per-device dock icons are superseded; their localStorage
+  keys are cleaned up once automatically so no device can show a stale
+  personal design.
+
+Files changed/added:
+- icon-studio-v124.js (new module)
+- LSO_ICON_CUSTOMIZER_V124_INSTALL.sql (new installer)
+- index.html (data-icon-slot attributes, panel swap, version bumps)
+- lso-appearance-theme-v101.css (V124 section appended)
+- ICON_CUSTOMIZER_V124_GUIDE.txt, BUILD_INFO_ICON_CUSTOMIZER_V124.txt,
+  FILE_MANIFEST_ICON_CUSTOMIZER_V124.txt (docs)
+- dock-icon-customizer-v1.js is unreferenced (kept for rollback only)
