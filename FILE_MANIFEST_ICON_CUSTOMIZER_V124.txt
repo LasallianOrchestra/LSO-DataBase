@@ -1,0 +1,46 @@
+LSO ICON CUSTOMIZER V124 — FILE MANIFEST
+========================================
+Build: 2026.12.29-icon-studio-v124
+
+NEW FILES
+---------
+icon-studio-v124.js
+    Client module: 29-slot icon registry, centralized pack sync (realtime +
+    revision poll + cache), apply engine with default capture/re-apply sweep,
+    transparency-preserving image processing (PNG/JPEG/WebP/GIF/SVG), and the
+    Administrator Icon Studio UI (pick -> upload -> preview -> apply/reset).
+LSO_ICON_CUSTOMIZER_V124_INSTALL.sql
+    One-time Supabase SQL installer: lso_icon_pack_meta revision row,
+    lso_icon_pack slots, public-read RLS, and the three RPC functions
+    (save / fetch / reset-all). Additive and idempotent; ends with a
+    verification block.
+ICON_CUSTOMIZER_V124_GUIDE.txt
+    Full feature guide: install steps, usage, synchronization design,
+    consistency guarantees, limitations.
+BUILD_INFO_ICON_CUSTOMIZER_V124.txt
+    Build summary (this release's scope and permissions).
+FILE_MANIFEST_ICON_CUSTOMIZER_V124.txt
+    This manifest.
+
+MODIFIED FILES
+--------------
+index.html
+    - Added data-icon-slot="..." attributes to all 29 customizable icons
+      (12 dock buttons, 5 dashboard quick actions, 3 duty card icons,
+      7 data/recovery card icons, notification bell, system-notice icon).
+    - Replaced the personal "Dock Icons" panel with the centralized
+      Administrator "Custom Icons" (Icon Studio) panel (.admin-only).
+    - Swapped dock-icon-customizer-v1.js for icon-studio-v124.js and bumped
+      the stylesheet cache-busting version.
+lso-appearance-theme-v101.css
+    - Appended the V124 section: .lso-custom-icon sizing per slot type
+      (matching every existing icon box at all breakpoints) and Icon Studio
+      panel styles (grouped grid, status chip, transparency-checkerboard
+      preview).
+
+RETIRED (unreferenced, kept for rollback)
+-----------------------------------------
+dock-icon-customizer-v1.js
+    Superseded by icon-studio-v124.js. No script tag loads it anymore; its
+    per-device localStorage icons are cleaned up automatically on first load
+    of the new module.

@@ -1,0 +1,132 @@
+LSO CENTRALIZED CUSTOM ICON PACK (V124) — ICON STUDIO
+=====================================================
+Build: 2026.12.29-icon-studio-v124
+Replaces: V122 Dock Icon Customizer (per-device localStorage icons)
+Base: V123 password vault / V89 access control realtime sync
+      (permission model unchanged)
+
+WHAT THIS IS
+------------
+A website-wide icon management system. The Administrator replaces any icon
+the website uses — the navigation dock, dashboard quick actions, panel and
+card glyphs, the notification bell, the system-notice icon — with their own
+personally designed pictures. One upload, and EVERY account on EVERY device
+sees the same icons, with the same size and alignment, automatically.
+
+It is deliberately NOT account-specific: there is no per-user icon setting
+anywhere. Icons are stored once, centrally, and every browser downloads the
+same shared pack.
+
+DATABASE MIGRATION (run once, required)
+---------------------------------------
+File: LSO_ICON_CUSTOMIZER_V124_INSTALL.sql — run it in the Supabase SQL
+Editor (Dashboard -> SQL Editor -> paste the whole file -> Run).
+
+- Additive and idempotent (safe to run more than once).
+- Creates public.lso_icon_pack_meta (one tiny revision row) and
+  public.lso_icon_pack (one row per customized icon slot).
+- Creates three functions: lso_save_icon (Administrator only),
+  lso_fetch_icon_pack (any approved signed-in account),
+  lso_reset_all_icons (Administrator only).
+- Row Level Security: everyone may READ the pack; nobody can write rows
+  directly. Writes go only through the Administrator-gated functions — the
+  check lives in the database, so it cannot be bypassed by calling the API
+  directly.
+- Does NOT touch members, accounts, attendance, duty entries, reports,
+  settings, logs, or any existing feature.
+- Ends with a JSON verification block; every check must read true.
+- If Supabase Realtime is enabled on the project, the revision row is added
+  to the supabase_realtime publication automatically; when Realtime is not
+  available a 20-second revision poll does the same job, so this step is
+  optional either way.
+
+UNTIL THE SQL IS RUN
+--------------------
+Nothing breaks. The website keeps showing the built-in default icons, and
+the Icon Studio panel shows: "Pack database not installed — run
+LSO_ICON_CUSTOMIZER_V124_INSTALL.sql once." (visible to the Administrator
+only).
+
+HOW TO USE (Administrator)
+--------------------------
+Dashboard -> "Custom Icons" (Brand Studio panel).
+
+1. PICK A SLOT — icons are grouped: Navigation Dock (12 slots), Dashboard
+   Quick Actions (5), Panel & Card Icons (10), System & Status (2). Each
+   thumbnail is labeled "Custom" or "Default".
+2. CHOOSE IMAGE — pick a picture. PNG (transparent background), JPEG, WebP,
+   GIF, and SVG all work; transparency is preserved. The picture is
+   center-square-cropped and downscaled to the exact size of the icon box it
+   replaces (dock icons render at 22px, quick actions at 19px, and so on), so
+   nothing can appear stretched, oversized, or overlapping.
+3. PREVIEW — the processed result is shown next to the current icon with a
+   transparency checkerboard, clearly marked "Preview — not yet applied".
+   Nothing changes for anyone until you apply.
+4. APPLY TO ALL ACCOUNTS — saves the icon to the shared pack and bumps the
+   pack revision. Every open browser receives it (realtime push, or within
+   about 20 seconds by poll), every future sign-in loads it from cache, and
+   it survives reloads and offline use.
+5. RESET — "Reset this icon" restores one slot's built-in default for every
+   account; "Reset ALL icons to defaults" clears the whole pack.
+
+Non-administrator accounts never see the management panel (it carries the
+existing .admin-only gate). They simply receive the shared icons.
+
+GLOBAL SYNCHRONIZATION — HOW IT WORKS
+-------------------------------------
+- The pack is one source of truth: a revision counter in
+  lso_icon_pack_meta plus one row per customized slot. No icon data is
+  stored per account anywhere.
+- Each browser keeps a local cache (lso_icon_pack_cache_v1) so icons appear
+  instantly on load and offline; the revision number decides when the cache
+  is stale.
+- Change detection: realtime push on the revision row when available, plus a
+  20-second revision poll, plus an immediate check whenever the shared
+  database state event (lso:cloud-state-changed) fires, the tab becomes
+  visible, or the connection comes back online. Cross-tab consistency in the
+  same browser is handled through the storage event.
+- A slow (8-second) sweep re-applies any custom icon if another module
+  re-renders its slot, so icons can never silently disappear.
+
+CONSISTENCY AND RELIABILITY
+---------------------------
+- Icons are stored as self-contained inline data URLs — there are no file
+  paths that can 404 or break.
+- Every custom image is applied inside the existing slot element, so every
+  box, padding, radius, and alignment stays exactly as designed; the glyph
+  size matches the default icon box at every breakpoint (22/20/19px dock).
+- Transparent-background PNG and WebP keep their transparency (processed on
+  an alpha canvas; WebP export with PNG fallback). JPEG stays available for
+  solid pictures.
+- If a slot element is missing or an image ever fails to load, the slot
+  simply keeps/restores its default markup — no broken image icons.
+- Uploads are capped at 5 MB input and auto-compressed to a safe size; the
+  database additionally rejects anything over 300,000 characters.
+- The V122 per-device icons (localStorage keys lso_dock_icon_*) are removed
+  once automatically, so the old personal customization can never fight the
+  shared design or produce duplicated icons.
+
+WHAT CHANGED IN THE CODE
+------------------------
+- index.html: every customizable icon now carries a stable
+  data-icon-slot="..." attribute; the personal "Dock Icons" panel is
+  replaced by the centralized "Custom Icons" (Icon Studio) panel;
+  lso-appearance-theme-v101.css is version-bumped.
+- lso-appearance-theme-v101.css: new V124 section — .lso-custom-icon
+  sizing per slot type, Icon Studio panel styles, transparency-checkerboard
+  preview.
+- icon-studio-v124.js: new module (slot registry, central pack sync, apply
+  engine with sweep, image processing, studio UI).
+- LSO_ICON_CUSTOMIZER_V124_INSTALL.sql: new database installer (see above).
+- dock-icon-customizer-v1.js is no longer referenced and can be deleted
+  later; it is left in place only as a rollback convenience.
+
+KNOWN LIMITATIONS
+-----------------
+- Animated GIFs are applied as their first frame (icons must be static to
+  fit the existing boxes).
+- SVG uploads must be self-contained (no external image/font references);
+  the browser rasterizes them at icon size.
+- Custom icons replace the glyph inside each existing slot; they do not
+  resize the slots themselves — that is what keeps every panel, dashboard
+  card, and dock item pixel-identical to the current layout.

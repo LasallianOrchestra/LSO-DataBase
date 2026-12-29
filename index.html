@@ -56,7 +56,7 @@
 <link href="apple-touch-icon.png?v=20260721-pwa-v1" rel="apple-touch-icon"/>
 <link href="manifest.webmanifest?v=20260814-system-refresh-v73" rel="manifest"/>
 <link href="lso-ui-bundle-v73.css?v=20261124-member-directory-table-v108" rel="stylesheet"/>
-<link href="lso-appearance-theme-v101.css?v=20261227-dock-icon-customizer-v122" rel="stylesheet"/>
+<link href="lso-appearance-theme-v101.css?v=20261229-icon-studio-v124" rel="stylesheet"/>
 <link href="members-directory-print-v1.css?v=20261124-member-directory-table-v108" rel="stylesheet"/>
 <link href="account-password-vault-v123.css?v=20261228-password-vault-v123.3" rel="stylesheet"/>
 <style id="lso-login-color-critical-v6">
@@ -205,18 +205,18 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <div aria-hidden="true" class="app-shell hidden auth-locked" hidden="" id="appShell" inert="" style="display:none">
 <nav aria-label="Main navigation" class="floating-island" id="floatingIsland">
 <div class="dock-row">
-<button class="dock-item nav-item active" data-view="dashboardView" aria-label="Dashboard" title="Dashboard" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.6" rx="1"/><rect x="14" y="3" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.6" rx="1"/><rect x="3" y="14" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.6" rx="1"/><rect x="14" y="14" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.6" rx="1"/></svg></button>
-<button class="dock-item nav-item" data-view="membersView" aria-label="Members" title="Members" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9" cy="7" r="4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-<button class="dock-item nav-item" data-view="contractView" aria-label="Contract Maker" title="Contract Maker" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><polyline points="14 2 14 8 20 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-<button class="dock-item nav-item" data-view="interviewView" aria-label="Interview" title="Interview" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="7" r="4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-<button class="dock-item nav-item" data-view="monthlyReportView" aria-label="Monthly Report" title="Monthly Report" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="18 20 12 14 6 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-<button class="dock-item nav-item" data-view="attendanceView" aria-label="Attendance" title="Attendance" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="7" fill="none" stroke="currentColor" stroke-width="1.6" rx="1"/><path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><polyline points="16 12 18 14 13 19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-<button class="dock-item nav-item" data-view="dutyHoursView" aria-label="Duty Hours" title="Duty Hours" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><polyline points="12 6 12 12 16 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-<button class="dock-item nav-item" data-view="ownAttendanceView" aria-label="My Attendance" title="My Attendance" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="7" r="4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><polyline points="18 15 15 18 12 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-<button class="dock-item nav-item admin-only dock-account" data-view="accountsView" aria-label="Account" title="Account" id="dockAccountButton" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 8v3a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-<button class="dock-item nav-item admin-only" data-view="systemHealthView" aria-label="System Administration" title="System Administration" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72 1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42m-12.72 0 1.42-1.42M5.64 18.36l1.42-1.42M12 3v0.01m0 16v.01" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-<button class="dock-item nav-item admin-only" data-view="dataView" aria-label="Data &amp; Recovery" title="Data &amp; Recovery" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 1-9 9c-4.71 0-8.5-3.82-8.5-8.5 0-4.71 3.79-8.5 8.5-8.5s8.5 3.82 8.5 8.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 12a9 9 0 0 1 9 9c4.71 0 8.5-3.82 8.5-8.5s-3.79-8.5-8.5-8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="3" x2="12" y2="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-<button class="dock-item dock-logout" id="logoutButton" aria-label="Log Out" title="Log Out" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><polyline points="16 17 21 12 16 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><line x1="21" y1="12" x2="9" y2="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button class="dock-item nav-item active" data-view="dashboardView" data-icon-slot="dockDashboard" aria-label="Dashboard" title="Dashboard" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.6" rx="1"/><rect x="14" y="3" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.6" rx="1"/><rect x="3" y="14" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.6" rx="1"/><rect x="14" y="14" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.6" rx="1"/></svg></button>
+<button class="dock-item nav-item" data-view="membersView" data-icon-slot="dockMembers" aria-label="Members" title="Members" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9" cy="7" r="4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button class="dock-item nav-item" data-view="contractView" data-icon-slot="dockContract" aria-label="Contract Maker" title="Contract Maker" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><polyline points="14 2 14 8 20 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button class="dock-item nav-item" data-view="interviewView" data-icon-slot="dockInterview" aria-label="Interview" title="Interview" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="7" r="4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button class="dock-item nav-item" data-view="monthlyReportView" data-icon-slot="dockMonthly" aria-label="Monthly Report" title="Monthly Report" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="18 20 12 14 6 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button class="dock-item nav-item" data-view="attendanceView" data-icon-slot="dockAttendance" aria-label="Attendance" title="Attendance" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="7" fill="none" stroke="currentColor" stroke-width="1.6" rx="1"/><path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><polyline points="16 12 18 14 13 19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button class="dock-item nav-item" data-view="dutyHoursView" data-icon-slot="dockDuty" aria-label="Duty Hours" title="Duty Hours" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><polyline points="12 6 12 12 16 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button class="dock-item nav-item" data-view="ownAttendanceView" data-icon-slot="dockOwnAttendance" aria-label="My Attendance" title="My Attendance" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="7" r="4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><polyline points="18 15 15 18 12 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button class="dock-item nav-item admin-only dock-account" data-view="accountsView" aria-label="Account" title="Account" data-icon-slot="dockAccount" id="dockAccountButton" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 8v3a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button class="dock-item nav-item admin-only" data-view="systemHealthView" data-icon-slot="dockSystem" aria-label="System Administration" title="System Administration" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72 1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42m-12.72 0 1.42-1.42M5.64 18.36l1.42-1.42M12 3v0.01m0 16v.01" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button class="dock-item nav-item admin-only" data-view="dataView" data-icon-slot="dockData" aria-label="Data &amp; Recovery" title="Data &amp; Recovery" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 1-9 9c-4.71 0-8.5-3.82-8.5-8.5 0-4.71 3.79-8.5 8.5-8.5s8.5 3.82 8.5 8.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 12a9 9 0 0 1 9 9c4.71 0 8.5-3.82 8.5-8.5s-3.79-8.5-8.5-8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="3" x2="12" y2="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button class="dock-item dock-logout" data-icon-slot="dockLogout" id="logoutButton" aria-label="Log Out" title="Log Out" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><polyline points="16 17 21 12 16 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><line x1="21" y1="12" x2="9" y2="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 </div>
 </nav>
 <div class="profile-popover hidden" id="profilePopover" role="menu" aria-label="Account profile">
@@ -249,7 +249,7 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 
 <button aria-label="Open accessibility and display controls" class="icon-button accessibility-launcher" id="accessibilityButton" title="Accessibility &amp; Display" type="button">Aa</button>
 <div class="notification-center" id="notificationCenter">
-<button aria-expanded="false" aria-label="Open notifications" class="notification-button" id="notificationButton" type="button">
+<button aria-expanded="false" aria-label="Open notifications" class="notification-button" data-icon-slot="navBell" id="notificationButton" type="button">
 <svg aria-hidden="true" class="notification-bell-icon" viewbox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path></svg>
 <span class="notification-badge hidden" id="notificationBadge">0</span>
 </button>
@@ -282,33 +282,41 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <button class="button hero-ghost-button" data-dashboard-action="new-event" type="button">Create Event</button>
 </div>
 </div>
-<article class="panel dock-icon-panel dashboard-v4-legacy">
+<article class="panel dock-icon-panel icon-studio-panel dashboard-v4-legacy admin-only">
 <div class="panel-header compact-panel-header">
-<div><p class="eyebrow">Personalize</p><h3>Dock Icons</h3><p class="panel-subtitle">Use your own pictures for the navigation dock icons.</p></div>
+<div><p class="eyebrow">Brand Studio</p><h3>Custom Icons</h3><p class="panel-subtitle">One shared icon pack for the whole website — upload once, and every account sees the same icons automatically.</p></div>
+<span class="icon-studio-sync hidden" id="iconStudioSync" role="status">Checking shared pack…</span>
 </div>
-<div class="dock-icon-grid" id="dockIconGrid" role="radiogroup" aria-label="Choose a dock icon to customize"></div>
-<div class="dock-icon-row">
-<div class="dock-icon-preview" id="dockIconPreview" aria-label="Selected dock icon preview"></div>
-<div class="dock-icon-controls">
-<input type="file" id="dockIconInput" accept="image/png,image/jpeg,image/webp,image/gif" hidden/>
-<button class="button button-light" id="dockIconUpload" type="button">Upload picture</button>
-<button class="button hero-ghost-button hidden" id="dockIconReset" type="button">Reset to default</button>
+<div class="icon-studio-groups" id="iconStudioGroups"></div>
+<div class="dock-icon-row icon-studio-row">
+<div class="icon-studio-preview" id="iconStudioPreview" aria-label="Selected icon preview"></div>
+<div class="dock-icon-controls icon-studio-controls">
+<div class="icon-studio-buttons">
+<input type="file" id="iconStudioInput" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden/>
+<button class="button button-light" id="iconStudioChoose" type="button">Choose image</button>
+<button class="button button-primary hidden" id="iconStudioApply" type="button">Apply to all accounts</button>
+<button class="button button-secondary hidden" id="iconStudioDiscard" type="button">Discard preview</button>
+<button class="button hero-ghost-button hidden" id="iconStudioReset" type="button">Reset this icon</button>
 </div>
 </div>
-<p class="dock-icon-status" id="dockIconStatus" role="status">Select an icon above to customize it.</p>
+</div>
+<p class="dock-icon-status icon-studio-status" id="iconStudioStatus" role="status">Select an icon above to customize it.</p>
+<div class="icon-studio-footer">
+<button class="button button-danger" id="iconStudioResetAll" type="button">Reset ALL icons to defaults</button>
+</div>
 </article>
 <article class="panel quick-actions-panel dashboard-v4-legacy">
 <div class="panel-header compact-panel-header">
 <div><p class="eyebrow">Shortcuts</p><h3>Quick Actions</h3><p class="panel-subtitle">Jump directly to the tools used most often.</p></div>
 </div>
 <div class="quick-action-grid">
-<button class="quick-action-card" data-dashboard-action="add-member" type="button"><span class="quick-action-icon">+</span><strong>Add Member</strong><small>Create a validated member record</small></button>
-<button class="quick-action-card" data-dashboard-action="new-event" type="button"><span class="quick-action-icon">▣</span><strong>New Event</strong><small>Schedule a rehearsal or activity</small></button>
-<button class="quick-action-card" data-dashboard-action="attendance" type="button"><span class="quick-action-icon">✓</span><strong>Take Attendance</strong><small>Open the semester event roster</small></button>
-<button class="quick-action-card" data-dashboard-action="duty-hours" type="button"><span class="quick-action-icon">◷</span><strong>Duty Hours</strong><small>Track exact hours, minutes, and incentives</small></button>
+<button class="quick-action-card" data-dashboard-action="add-member" type="button"><span class="quick-action-icon" data-icon-slot="quickAddMember">+</span><strong>Add Member</strong><small>Create a validated member record</small></button>
+<button class="quick-action-card" data-dashboard-action="new-event" type="button"><span class="quick-action-icon" data-icon-slot="quickNewEvent">▣</span><strong>New Event</strong><small>Schedule a rehearsal or activity</small></button>
+<button class="quick-action-card" data-dashboard-action="attendance" type="button"><span class="quick-action-icon" data-icon-slot="quickAttendance">✓</span><strong>Take Attendance</strong><small>Open the semester event roster</small></button>
+<button class="quick-action-card" data-dashboard-action="duty-hours" type="button"><span class="quick-action-icon" data-icon-slot="quickDutyHours">◷</span><strong>Duty Hours</strong><small>Track exact hours, minutes, and incentives</small></button>
 
 
-<button class="quick-action-card" data-dashboard-action="data" type="button"><span class="quick-action-icon">↓</span><strong>Data &amp; Recovery</strong><small>Export or protect system records</small></button>
+<button class="quick-action-card" data-dashboard-action="data" type="button"><span class="quick-action-icon" data-icon-slot="quickData">↓</span><strong>Data &amp; Recovery</strong><small>Export or protect system records</small></button>
 </div>
 </article>
 <div class="metric-grid dashboard-v4-legacy" id="metricGrid"></div>
@@ -916,7 +924,7 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <div class="duty-hours-summary" id="dutyHoursSummary"><div class="dashboard-empty-state"><span>◷</span><strong>Select a name from either roster</strong><small>Committed time, rendered time, incentives, and remaining balance will appear here.</small></div></div>
 <div class="duty-hours-admin-grid duty-forms-grid hidden" id="dutyHoursAdminControls">
 <form class="duty-commitment-card duty-form-card" id="dutyCommitmentForm">
-<div class="duty-card-heading"><div><p class="eyebrow">Required Time</p><h4>Committed Hours</h4></div><span class="duty-card-icon">◎</span></div>
+<div class="duty-card-heading"><div><p class="eyebrow">Required Time</p><h4>Committed Hours</h4></div><span class="duty-card-icon" data-icon-slot="dutyCommitted">◎</span></div>
 <p class="duty-form-help">Set the exact commitment for the selected semester and period.</p>
 <div class="time-input-pair">
 <label class="field"><span>Hour</span><input id="dutyCommittedHours" min="0" placeholder="0" step="1" type="number"/></label>
@@ -925,7 +933,7 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <button class="button button-primary" type="submit">Save Commitment</button>
 </form>
 <form class="duty-entry-card duty-form-card clock-duty-card" id="dutyRenderedForm">
-<div class="duty-card-heading"><div><p class="eyebrow">Actual Service</p><h4>Add Clock-Based Duty</h4></div><span class="duty-card-icon">◷</span></div>
+<div class="duty-card-heading"><div><p class="eyebrow">Actual Service</p><h4>Add Clock-Based Duty</h4></div><span class="duty-card-icon" data-icon-slot="dutyClock">◷</span></div>
 <p class="duty-form-help">Enter the actual Time In and Time Out. The system computes the rendered hours and minutes automatically.</p>
 <div class="form-grid two-columns clock-duty-form-grid">
 <label class="field span-2"><span>Date</span><input id="dutyRenderedDate" required="" type="date"/></label>
@@ -944,7 +952,7 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <button class="button button-primary" type="submit">Add Render Time</button>
 </form>
 <form class="duty-incentive-card duty-form-card" id="dutyIncentiveForm">
-<div class="duty-card-heading"><div><p class="eyebrow">Manual Adjustment</p><h4>Add Incentive</h4></div><span class="duty-card-icon">±</span></div>
+<div class="duty-card-heading"><div><p class="eyebrow">Manual Adjustment</p><h4>Add Incentive</h4></div><span class="duty-card-icon" data-icon-slot="dutyIncentive">±</span></div>
 <div class="form-grid two-columns">
 <label class="field"><span>Date</span><input id="dutyIncentiveDate" required="" type="date"/></label>
 <label class="field"><span>Effect</span><select id="dutyIncentiveDirection"><option value="Credit">Add credit — reduce remaining</option><option value="Deduction">Deduct credit — increase remaining</option></select></label>
@@ -1143,9 +1151,9 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <section class="data-recovery-panel active" data-recovery-workflow-panel="backup">
 <div class="data-recovery-workflow-note"><span>1</span><div><strong>Download a complete backup</strong><small>Creates a portable JSON copy of members, Attendance, Duty Hours, reports, settings, and audit data.</small></div><i>→</i><span>2</span><div><strong>Validate before restore</strong><small>Inspect a backup without changing shared records.</small></div><i>→</i><span>3</span><div><strong>Restore only when verified</strong><small>Administrator confirmation and automatic protection apply before replacement.</small></div></div>
 <div class="recovery-action-grid">
-<article class="panel recovery-primary-card"><div class="action-icon">ALL</div><h3>Complete System Backup</h3><p>Download the complete current state as a portable JSON recovery package.</p><button class="button button-primary" id="backupCompleteSystem" type="button">Download Complete Backup</button><small id="v73LastPortableBackup">No backup downloaded on this device yet.</small></article>
+<article class="panel recovery-primary-card"><div class="action-icon" data-icon-slot="recoveryBackup">ALL</div><h3>Complete System Backup</h3><p>Download the complete current state as a portable JSON recovery package.</p><button class="button button-primary" id="backupCompleteSystem" type="button">Download Complete Backup</button><small id="v73LastPortableBackup">No backup downloaded on this device yet.</small></article>
 <article class="panel backup-validator-panel"><div class="panel-header"><div><p class="eyebrow">Backup Integrity</p><h3>Validate Backup File</h3><p class="panel-subtitle">Read and verify a JSON backup before allowing a restore.</p></div></div><label class="button button-secondary file-button">Select Backup to Validate<input accept=".json,application/json" id="validateBackupFile" type="file"/></label><div class="backup-validation-result" id="backupValidationResult"></div></article>
-<article class="panel recovery-primary-card"><div class="action-icon">↺</div><h3>Restore Complete System</h3><p>Replace the current shared state using a validated complete backup. A pre-operation recovery point is attempted first.</p><label class="button button-primary file-button admin-only">Select Complete Backup<input accept=".json,application/json" id="restoreCompleteSystem" type="file"/></label></article>
+<article class="panel recovery-primary-card"><div class="action-icon" data-icon-slot="recoveryRestore">↺</div><h3>Restore Complete System</h3><p>Replace the current shared state using a validated complete backup. A pre-operation recovery point is attempted first.</p><label class="button button-primary file-button admin-only">Select Complete Backup<input accept=".json,application/json" id="restoreCompleteSystem" type="file"/></label></article>
 </div>
 </section>
 <section class="data-recovery-panel" data-recovery-workflow-panel="recovery" hidden="">
@@ -1155,11 +1163,11 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 </section>
 <section class="data-recovery-panel" data-recovery-workflow-panel="transfer" hidden="">
 <div class="data-transfer-grid">
-<article class="panel action-card"><div class="action-icon">CSV</div><h3>Export Member List</h3><p>Download the current member directory as CSV for spreadsheet review.</p><button class="button button-primary" id="exportCsvData" type="button">Export Member CSV</button></article>
-<article class="panel action-card"><div class="action-icon">JSON</div><h3>Member-only JSON Backup</h3><p>Create a smaller JSON backup containing member records only.</p><button class="button button-primary" id="backupJson" type="button">Download Member Backup</button></article>
-<article class="panel action-card"><div class="action-icon">↥</div><h3>Import Members from CSV</h3><p>Use the official template to add or update member records.</p><div class="button-row"><button class="button button-secondary" id="downloadTemplate" type="button">Get Template</button><label class="button button-primary file-button">Import CSV<input accept=".csv,text/csv" id="csvImport" type="file"/></label></div></article>
-<article class="panel action-card"><div class="action-icon">↺</div><h3>Restore Member JSON</h3><p>Restore member-only records from a compatible website backup.</p><label class="button button-primary file-button">Restore Member JSON<input accept=".json,application/json" id="jsonRestore" type="file"/></label></article>
-<article class="panel action-card danger-card"><div class="action-icon">!</div><h3>Clear Shared Member Records</h3><p>Remove member records only. Use a complete backup before performing this irreversible action.</p><button class="button button-danger" id="clearDatabase" type="button">Clear Shared Member Records</button></article>
+<article class="panel action-card"><div class="action-icon" data-icon-slot="exportCsv">CSV</div><h3>Export Member List</h3><p>Download the current member directory as CSV for spreadsheet review.</p><button class="button button-primary" id="exportCsvData" type="button">Export Member CSV</button></article>
+<article class="panel action-card"><div class="action-icon" data-icon-slot="exportJson">JSON</div><h3>Member-only JSON Backup</h3><p>Create a smaller JSON backup containing member records only.</p><button class="button button-primary" id="backupJson" type="button">Download Member Backup</button></article>
+<article class="panel action-card"><div class="action-icon" data-icon-slot="importCsv">↥</div><h3>Import Members from CSV</h3><p>Use the official template to add or update member records.</p><div class="button-row"><button class="button button-secondary" id="downloadTemplate" type="button">Get Template</button><label class="button button-primary file-button">Import CSV<input accept=".csv,text/csv" id="csvImport" type="file"/></label></div></article>
+<article class="panel action-card"><div class="action-icon" data-icon-slot="restoreJson">↺</div><h3>Restore Member JSON</h3><p>Restore member-only records from a compatible website backup.</p><label class="button button-primary file-button">Restore Member JSON<input accept=".json,application/json" id="jsonRestore" type="file"/></label></article>
+<article class="panel action-card danger-card"><div class="action-icon" data-icon-slot="clearDatabase">!</div><h3>Clear Shared Member Records</h3><p>Remove member records only. Use a complete backup before performing this irreversible action.</p><button class="button button-danger" id="clearDatabase" type="button">Clear Shared Member Records</button></article>
 </div>
 </section>
 <section class="data-recovery-panel" data-recovery-workflow-panel="governance" hidden="">
@@ -1347,7 +1355,7 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 </div></div>
 
 <div aria-labelledby="systemErrorTitle" aria-modal="true" class="system-error-dialog hidden" id="systemErrorDialog" role="dialog">
-<div class="system-error-card"><div class="system-error-icon">!</div><div><p class="eyebrow">System Notice</p><h2 id="systemErrorTitle">The requested action could not be completed</h2><p id="systemErrorMessage">A safe error message will appear here.</p><div class="system-error-code"><span>Error Code</span><strong id="systemErrorCode">SYS-UNEXPECTED-999</strong></div><details id="systemErrorTechnicalDetails"><summary>Technical details</summary><pre id="systemErrorTechnicalText"></pre></details><div class="modal-footer"><button class="button button-secondary" id="copySystemErrorButton" type="button">Copy Details</button><button class="button button-secondary admin-only" id="openHealthFromErrorButton" type="button">Open System Administration</button><button class="button button-primary" id="dismissSystemErrorButton" type="button">Dismiss</button></div></div></div>
+<div class="system-error-card"><div class="system-error-icon" data-icon-slot="sysError">!</div><div><p class="eyebrow">System Notice</p><h2 id="systemErrorTitle">The requested action could not be completed</h2><p id="systemErrorMessage">A safe error message will appear here.</p><div class="system-error-code"><span>Error Code</span><strong id="systemErrorCode">SYS-UNEXPECTED-999</strong></div><details id="systemErrorTechnicalDetails"><summary>Technical details</summary><pre id="systemErrorTechnicalText"></pre></details><div class="modal-footer"><button class="button button-secondary" id="copySystemErrorButton" type="button">Copy Details</button><button class="button button-secondary admin-only" id="openHealthFromErrorButton" type="button">Open System Administration</button><button class="button button-primary" id="dismissSystemErrorButton" type="button">Dismiss</button></div></div></div>
 </div>
 <script src="supabase-js.min.js?v=2.45.4-local-vendored"></script>
 <script src="supabase-config.js?v=20260717-1605"></script>
@@ -1367,7 +1375,7 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <script src="account-password-vault-v123.js?v=20261228-password-vault-v123.3"></script>
 <script src="ui-enhancements.js?v=20260913-responsive-fixes-v75"></script>
 <script src="dashboard-enhancements.js?v=20260814-system-refresh-v73"></script>
-<script src="dock-icon-customizer-v1.js?v=20261227-dock-icon-customizer-v122"></script>
+<script src="icon-studio-v124.js?v=20261229-icon-studio-v124"></script>
 <script src="renderall-compat-v25.js?v=20260725-mobile-cache-v25"></script>
 <script src="workflow-attendance-month-v6.js?v=20261224-semester-permission-punch-fix-v99"></script>
 <script src="attendance-governance-v2.js?v=20260915-print-live-feed-fix"></script>
