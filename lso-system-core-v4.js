@@ -78,15 +78,15 @@ window.renderAll = renderAll;
   });
 
   const VERSION = Object.freeze({
-    app: '8.3.5',
-    build: '2026.12.28-password-vault-v123.3',
+    app: '8.4.0',
+    build: '2026.12.29-icon-studio-v124',
     // The server reports the highest LSO migration marker it installed
     // (lso_system_health().databaseVersion). Keep the website target aligned so
     // the System Health panel does not show a false "run the installer" warning.
-    // V123 adds the Administrator Account Password Vault on top of that schema
-    // (LSO_PASSWORD_VAULT_V123.sql); the base target itself is unchanged.
+    // V124 adds the centralized Custom Icon Studio (LSO_ICON_CUSTOMIZER_V124_INSTALL.sql);
+    // the base schema target itself is unchanged.
     schemaTarget: '009_dynamic_role_permissions',
-    cache: 'lso-enterprise-v123.3-password-vault',
+    cache: 'lso-enterprise-v124-icon-studio',
     permissions: 'permissions-manifest-v11-realtime-sync',
     databaseInstaller: 'LSO_ACCESS_CONTROL_REALTIME_SYNC_V89.sql'
   });
