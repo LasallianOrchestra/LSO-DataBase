@@ -2,7 +2,7 @@
   'use strict';
 
   const ACTIVE_WORKER = 'service-worker-enterprise-v41.js';
-  const ACTIVE_CACHE_MARKER = 'password-vault-v123-3';
+  const ACTIVE_CACHE_MARKER = 'icon-studio-v124';
   const installButton = document.getElementById('installAppButton');
   const connectionBanner = document.getElementById('connectionBanner');
   let deferredPrompt = null;

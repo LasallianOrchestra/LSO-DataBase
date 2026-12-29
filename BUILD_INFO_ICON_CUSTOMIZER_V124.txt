@@ -52,3 +52,29 @@ Files changed/added:
 - ICON_CUSTOMIZER_V124_GUIDE.txt, BUILD_INFO_ICON_CUSTOMIZER_V124.txt,
   FILE_MANIFEST_ICON_CUSTOMIZER_V124.txt (docs)
 - dock-icon-customizer-v1.js is unreferenced (kept for rollback only)
+
+---------------------------------------------------------------------------
+V124.1 ROLLOUT HARDENING (2026.12.29)
+---------------------------------------------------------------------------
+Added after the first deployment so every device picks the release up
+reliably:
+- refresh-icon-studio-v124.html — one-tap repair page (repo convention):
+  unregisters all service workers, deletes every offline cache and the old
+  local icon cache, then reloads index.html with a V124 cache buster.
+- service-worker-enterprise-v41.js CACHE_VERSION and the matching
+  pwa-enterprise-v41.js ACTIVE_CACHE_MARKER moved to 'icon-studio-v124',
+  following the per-release bump convention (installed PWAs rebuild their
+  shell cache cleanly).
+- Application version surfaced for verification: lso-system-core-v4.js
+  VERSION is now app 8.4.0 / build 2026.12.29-icon-studio-v124 — visible in
+  System Administration -> Deployment Integrity ("Application") and the
+  system footer. If it shows 8.4.0, the device is running the release.
+
+QUICK VISIBILITY CHECK FOR THE ADMINISTRATOR
+--------------------------------------------
+1. Open /refresh-icon-studio-v124.html once (same folder as index.html).
+2. Sign in as Administrator. The badge in the top bar is unchanged, but the
+   Dashboard now shows the "Brand Studio -> Custom Icons" panel directly
+   below the green welcome hero, above "Shortcuts -> Quick Actions".
+3. Confirm the build: System Administration -> Deployment Integrity ->
+   Application reads "LSO 8.4.0".
