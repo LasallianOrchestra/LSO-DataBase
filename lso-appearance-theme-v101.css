@@ -3062,3 +3062,78 @@ html[data-lso-theme="night"] .popover-avatar { background: var(--lso-line); colo
 }
 html[data-lso-theme="night"] .auth-build-footer { color: #7F968C; }
 html[data-lso-theme="night"] .auth-build-footer a { color: #BFE8D8; }
+
+/* ===========================================================================
+   V124.4 — Custom Icons moved into the topbar as a compact popover launcher
+   (alongside the status strip, PRODUCTION badge, and the Aa button). The
+   dashboard card is gone, so the greeting hero sits at the very top again.
+   Anchoring mirrors .notification-center / .notification-popover.
+   =========================================================================== */
+.icon-studio-center {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+}
+.icon-studio-launcher { color: var(--lso-dock-icon, #18312A); }
+.icon-studio-launcher svg { width: 20px; height: 20px; display: block; }
+.icon-studio-launcher[aria-expanded="true"] {
+  background: var(--lso-surface-selected, #EAF4EF);
+  color: var(--lso-secondary, #16624B);
+}
+.icon-studio-popover {
+  position: absolute;
+  top: calc(100% + 12px);
+  right: 0;
+  z-index: 70;
+  width: min(440px, calc(100vw - 26px));
+  max-height: min(680px, calc(100dvh - 110px));
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--lso-line, #CBE0D3);
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 22px 55px rgba(5, 41, 31, 0.18);
+}
+.icon-studio-popover-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.icon-studio-popover-header h3 { margin: 0; font-size: 18px; }
+.icon-studio-popover-sub {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--lso-text-muted, #566B63);
+}
+.icon-studio-popover .icon-studio-groups { gap: 8px; margin: 0 0 10px; }
+.icon-studio-popover .icon-studio-group-title { display: none; }
+.icon-studio-popover .dock-icon-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.icon-studio-popover .dock-icon-option { padding: 8px 4px; min-height: 0; }
+.icon-studio-popover .dock-icon-option-label { font-size: 9.5px; line-height: 1.2; }
+.icon-studio-popover .dock-icon-option-thumb { width: 30px; height: 30px; }
+.icon-studio-popover .icon-studio-flag { top: 3px; right: 3px; font-size: 8px; padding: 1px 5px; }
+.icon-studio-popover .icon-studio-row { gap: 10px; }
+.icon-studio-popover .icon-studio-preview { flex: 1 1 150px; min-width: 0; min-height: 84px; padding: 8px; }
+.icon-studio-popover .icon-studio-controls { flex: 1 1 150px; }
+.icon-studio-popover .icon-studio-footer { margin-top: 10px; padding-top: 10px; }
+html[data-lso-theme="night"] .icon-studio-popover {
+  background: rgba(12, 22, 18, 0.94);
+  border-color: var(--lso-line);
+  box-shadow: 0 22px 55px rgba(0, 0, 0, 0.6);
+}
+@media (max-width: 680px) {
+  .icon-studio-popover {
+    position: fixed;
+    top: 64px;
+    left: 10px;
+    right: 10px;
+    width: auto;
+    max-height: calc(100dvh - 80px);
+  }
+}

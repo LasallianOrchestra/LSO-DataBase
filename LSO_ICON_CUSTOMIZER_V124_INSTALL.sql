@@ -37,8 +37,13 @@
 --   * Row Level Security: anyone may READ the pack (it is displayed to every
 --     account anyway); nobody can INSERT/UPDATE/DELETE rows directly. All
 --     writes go through the Administrator-gated functions above.
---   * Slot keys are validated server-side; images must be inline
---     image/png|jpeg|webp|gif data URLs under 300,000 characters.
+--   * Slot keys are validated server-side (lowercase-first, letters/digits/
+--     underscore — camelCase keys such as dockDashboard are valid); images must
+--     be inline image/png|jpeg|webp|gif data URLs under 300,000 characters.
+--
+--   V124.4 NOTE: re-run this file after updating it — the slot-key validator
+--   originally rejected camelCase keys, which made every save fail with
+--   "Unknown icon slot". Re-running is safe (idempotent) and fixes it in place.
 --
 -- WHAT THIS FILE DOES *NOT* DO
 --   It does not touch members, accounts, attendance, duty entries, reports,
@@ -130,7 +135,7 @@ begin
     from public.lso_accounts
     where id = v_admin_id;
 
-  if p_slot is null or p_slot !~ '^[a-z][a-z0-9_]{2,60}$' then
+  if p_slot is null or p_slot !~ '^[a-z][a-zA-Z0-9_]{2,60}$' then
     raise exception 'Unknown icon slot.' using errcode = '22023';
   end if;
 

@@ -49,13 +49,17 @@ only).
 
 HOW TO USE (Administrator)
 --------------------------
-Dashboard -> "Custom Icons" (Brand Studio panel) — the FIRST card at the very
-top of the Dashboard, above the Dashboard Command Center (V124.3 moved it
-there after the Command Center was found to hide legacy-panel markup).
+Top bar -> palette button (Custom Icons / Brand Studio) — sits in the same
+strip as "Shared database connected", the PRODUCTION badge, and the "Aa"
+button. It opens a compact popover; the Dashboard itself is untouched and
+the greeting hero stays at the very top (V124.4).
 
-1. PICK A SLOT — icons are grouped: Navigation Dock (12 slots), Dashboard
-   Quick Actions (5), Panel & Card Icons (10), System & Status (2). Each
-   thumbnail is labeled "Custom" or "Default".
+1. PICK A SLOT — exactly the 12 navigation dock icons (V124.4 list, in the
+   owner's naming): Dashboard, Members, Contract Maker, Interview, Monthly
+   Report Attendance, Duty Hours, Semester Management (the Attendance dock
+   button, where semester switching lives), Account, System Administrator,
+   Data & Recovery, Log Out, My Attendance. Nothing else is customizable.
+   Each thumbnail is labeled "Custom" or "Default".
 2. CHOOSE IMAGE — pick a picture. PNG (transparent background), JPEG, WebP,
    GIF, and SVG all work; transparency is preserved. The picture is
    center-square-cropped and downscaled to the exact size of the icon box it
@@ -111,14 +115,14 @@ CONSISTENCY AND RELIABILITY
 WHAT CHANGED IN THE CODE
 ------------------------
 - index.html: every customizable icon now carries a stable
-  data-icon-slot="..." attribute; the personal "Dock Icons" panel is
-  replaced by the centralized "Custom Icons" (Icon Studio) panel;
+  data-icon-slot="..." attribute; the studio lives in the top bar as an
+  Administrator-only palette launcher that opens a compact popover;
   lso-appearance-theme-v101.css is version-bumped.
 - lso-appearance-theme-v101.css: new V124 section — .lso-custom-icon
   sizing per slot type, Icon Studio panel styles, transparency-checkerboard
   preview.
-- icon-studio-v124.js: new module (slot registry, central pack sync, apply
-  engine with sweep, image processing, studio UI).
+- icon-studio-v124.js: new module (12-slot dock registry, central pack sync,
+  apply engine with sweep, image processing, topbar popover studio UI).
 - LSO_ICON_CUSTOMIZER_V124_INSTALL.sql: new database installer (see above).
 - dock-icon-customizer-v1.js is no longer referenced and can be deleted
   later; it is left in place only as a rollback convenience.

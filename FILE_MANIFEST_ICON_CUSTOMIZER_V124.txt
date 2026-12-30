@@ -5,10 +5,11 @@ Build: 2026.12.29-icon-studio-v124
 NEW FILES
 ---------
 icon-studio-v124.js
-    Client module: 29-slot icon registry, centralized pack sync (realtime +
-    revision poll + cache), apply engine with default capture/re-apply sweep,
-    transparency-preserving image processing (PNG/JPEG/WebP/GIF/SVG), and the
-    Administrator Icon Studio UI (pick -> upload -> preview -> apply/reset).
+    Client module: 12-slot navigation dock registry (V124.4 — dock icons
+    only), centralized pack sync (realtime + revision poll + cache), apply
+    engine with default capture/re-apply sweep, transparency-preserving
+    image processing (PNG/JPEG/WebP/GIF/SVG), and the Administrator studio
+    as a top-bar popover launcher (pick -> upload -> preview -> apply/reset).
 LSO_ICON_CUSTOMIZER_V124_INSTALL.sql
     One-time Supabase SQL installer: lso_icon_pack_meta revision row,
     lso_icon_pack slots, public-read RLS, and the three RPC functions
@@ -25,13 +26,11 @@ FILE_MANIFEST_ICON_CUSTOMIZER_V124.txt
 MODIFIED FILES
 --------------
 index.html
-    - Added data-icon-slot="..." attributes to all 29 customizable icons
-      (12 dock buttons, 5 dashboard quick actions, 3 duty card icons,
-      7 data/recovery card icons, notification bell, system-notice icon).
-    - Replaced the personal "Dock Icons" panel with the centralized
-      Administrator "Custom Icons" (Icon Studio) panel (.admin-only).
+    - data-icon-slot="..." attributes on the 12 navigation dock buttons.
+    - The Administrator studio lives in the top bar (palette launcher +
+      compact popover, .admin-only); no dashboard card is used.
     - Swapped dock-icon-customizer-v1.js for icon-studio-v124.js and bumped
-      the stylesheet cache-busting version.
+      the cache-busting versions.
 lso-appearance-theme-v101.css
     - Appended the V124 section: .lso-custom-icon sizing per slot type
       (matching every existing icon box at all breakpoints) and Icon Studio

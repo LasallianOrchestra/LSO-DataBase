@@ -38,7 +38,8 @@
   const RETRY_OFFLINE_MS = 60_000;
 
   // ---------------------------------------------------------------------------
-  // Icon slot registry — every customizable icon on the website, in order.
+  // Icon slot registry — V124.4: exactly the 12 navigation dock icons, in the
+  // owner's own naming. Nothing else on the website is customizable.
   // selector   finds the live element (must carry the same data-icon-slot).
   // mode       'replace'    the element's whole content becomes the icon.
   //            'firstChild' only the first matching child is replaced
@@ -54,49 +55,14 @@
         { key: 'dockMembers', label: 'Members' },
         { key: 'dockContract', label: 'Contract Maker' },
         { key: 'dockInterview', label: 'Interview' },
-        { key: 'dockMonthly', label: 'Monthly Report' },
-        { key: 'dockAttendance', label: 'Attendance' },
+        { key: 'dockMonthly', label: 'Monthly Report Attendance' },
         { key: 'dockDuty', label: 'Duty Hours' },
-        { key: 'dockOwnAttendance', label: 'My Attendance' },
+        { key: 'dockAttendance', label: 'Semester Management' },
         { key: 'dockAccount', label: 'Account' },
-        { key: 'dockSystem', label: 'System Administration' },
+        { key: 'dockSystem', label: 'System Administrator' },
         { key: 'dockData', label: 'Data & Recovery' },
-        { key: 'dockLogout', label: 'Log Out' }
-      ]
-    },
-    {
-      key: 'dashboard',
-      label: 'Dashboard Quick Actions',
-      slots: [
-        { key: 'quickAddMember', label: 'Add Member' },
-        { key: 'quickNewEvent', label: 'New Event' },
-        { key: 'quickAttendance', label: 'Take Attendance' },
-        { key: 'quickDutyHours', label: 'Duty Hours' },
-        { key: 'quickData', label: 'Data & Recovery' }
-      ]
-    },
-    {
-      key: 'panels',
-      label: 'Panel & Card Icons',
-      slots: [
-        { key: 'dutyCommitted', label: 'Duty — Committed Hours' },
-        { key: 'dutyClock', label: 'Duty — Clock-Based' },
-        { key: 'dutyIncentive', label: 'Duty — Incentive' },
-        { key: 'recoveryBackup', label: 'Complete System Backup' },
-        { key: 'recoveryRestore', label: 'Restore Complete System' },
-        { key: 'exportCsv', label: 'Export Member CSV' },
-        { key: 'exportJson', label: 'Member JSON Backup' },
-        { key: 'importCsv', label: 'Import CSV' },
-        { key: 'restoreJson', label: 'Restore Member JSON' },
-        { key: 'clearDatabase', label: 'Clear Records (danger)' }
-      ]
-    },
-    {
-      key: 'system',
-      label: 'System & Status',
-      slots: [
-        { key: 'navBell', label: 'Notification Bell', mode: 'firstChild', childSelector: 'svg.notification-bell-icon' },
-        { key: 'sysError', label: 'System Notice' }
+        { key: 'dockLogout', label: 'Log Out' },
+        { key: 'dockOwnAttendance', label: 'My Attendance' }
       ]
     }
   ];
@@ -714,6 +680,47 @@
     } catch { /* storage can be blocked; the pack still applies */ }
   }
 
+  // --- Topbar launcher & popover ---------------------------------------------
+  function setPopover(openState) {
+    const popover = el('iconStudioPopover');
+    const launcher = el('iconStudioLauncher');
+    if (!popover || !launcher) return;
+    popover.classList.toggle('hidden', !openState);
+    launcher.setAttribute('aria-expanded', String(openState));
+    if (openState) {
+      refreshStudioGridThumbs();
+      updateSyncChip();
+      const slot = SLOT_BY_KEY.get(selectedKey);
+      if (slot) setStatus(`${slot.label} selected. Upload a picture, preview it, then apply it to every account.`);
+    }
+  }
+
+  function setupLauncher() {
+    const launcher = el('iconStudioLauncher');
+    const popover = el('iconStudioPopover');
+    if (!launcher || !popover) return;
+    launcher.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (!isAdmin()) {
+        toast('Only the Administrator account can change the shared icon pack.', true);
+        return;
+      }
+      setPopover(popover.classList.contains('hidden'));
+    });
+    // Close on outside click (mirrors the notification popover behavior).
+    document.addEventListener('click', (event) => {
+      if (popover.classList.contains('hidden')) return;
+      if (popover.contains(event.target) || launcher.contains(event.target)) return;
+      setPopover(false);
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !popover.classList.contains('hidden')) {
+        setPopover(false);
+        launcher.focus();
+      }
+    });
+  }
+
   // --- Boot ------------------------------------------------------------------
   function initialize() {
     if (initialized) return;
@@ -743,6 +750,7 @@
     el('iconStudioDiscard')?.addEventListener('click', discardCandidate);
     el('iconStudioReset')?.addEventListener('click', resetSlot);
     el('iconStudioResetAll')?.addEventListener('click', resetAll);
+    setupLauncher();
 
     // Keep every slot in sync with re-renders done by other modules.
     setInterval(() => { if (!document.hidden) sweep(); }, SWEEP_MS);
