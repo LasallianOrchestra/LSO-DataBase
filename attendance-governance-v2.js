@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  window.__LSO_ATTENDANCE_GOVERNANCE_VERSION__ = 'v13-attendance-print-live-feed-fix';
+  window.__LSO_ATTENDANCE_GOVERNANCE_VERSION__ = 'v14-month-independent-create-lock';
 
   const EVENTS_KEY = 'lso_events_v2';
   const ATTENDANCE_KEY = 'lso_attendance_v2';
@@ -1738,7 +1738,56 @@
     if (table) table.innerHTML = preview.months?.length ? preview.months.map((item) => `<tr><td>${safeText(item.month)}</td><td>${safeText(item.eventCount)}</td><td><span class="badge ${item.groupRate == null ? 'badge-gray' : item.groupRate >= 80 ? 'badge-green' : item.groupRate >= 60 ? 'badge-gold' : 'badge-red'}">${item.groupRate == null ? 'No rated attendance' : `${item.groupRate}%`}</span></td><td>Finalized</td></tr>`).join('') : '<tr><td colspan="4"><div class="empty-state compact-empty"><h4>No finalized monthly ratings</h4><p>Review and finalize each calendar month before completing the semester.</p></div></td></tr>';
   }
 
+  // V14 — single owner of every month-scoped control lock (lifecycle P1).
+  // Activity creation belongs to the currently selected calendar month, never
+  // to whichever activity happened to be selected previously, and never to a
+  // finalized neighbouring month. This function reads ONLY the active month's
+  // own lifecycle state, so every month stays independent: finalizing one
+  // month can never lock another month's Draft workspace.
+  // It must run on EVERY render path — including renders with no selected
+  // activity — because a fresh month has no activities to select yet, and
+  // that is exactly when officers need + New Activity. Previously this lock
+  // lived below renderGovernance()'s `if (!event) return;`, so after
+  // finalizing month A the disabled state and stale "Reopen the selected
+  // month" tooltip survived the jump to month B and could never clear.
+  function syncPeriodControls() {
+    const mode = activeMode();
+    const active = monthState(activeMonth(), activeSemester(), activeGroup(), mode);
+    const createLocked = mode !== 'Current' || monthStateLocksEditing(active.state);
+    ['addEventButton', 'createEventOnSelectedDate'].forEach((id) => {
+      const control = el(id);
+      if (!control) return;
+      control.disabled = createLocked;
+      control.setAttribute('aria-disabled', createLocked ? 'true' : 'false');
+      control.title = mode !== 'Current'
+        ? 'Return to Current Attendance to create an activity.'
+        : active.state === 'In Review'
+          ? 'Return the selected month for corrections before creating an activity.'
+          : active.state === 'Finalized'
+            ? 'Reopen the selected month before creating an activity.'
+            : '';
+    });
+    // Roster toolbar locks are activity-scoped, so with no selected activity
+    // there is nothing to lock — release them instead of leaving whatever the
+    // previous selection rendered. Both handlers self-guard (Save Attendance
+    // exits without a selected activity, and finalized/verified rosters are
+    // re-locked the moment an activity is selected again).
+    if (!selectedEvent()) {
+      ['markAllPresent', 'saveAttendanceButton'].forEach((id) => {
+        const button = el(id);
+        if (!button) return;
+        button.disabled = false;
+        button.setAttribute('aria-disabled', 'false');
+        button.removeAttribute('title');
+      });
+    }
+  }
+
   function renderGovernance() {
+    // Month-scoped locks recompute first, unconditionally — before the
+    // selected-activity early return below. V14 root-cause fix: the create
+    // lock must never depend on an activity being selected.
+    syncPeriodControls();
     const event = selectedEvent();
     const container = el('attendanceGovernancePanel');
     if (!container) return;
@@ -1809,25 +1858,9 @@
               ? 'Verified attendance is locked. Unverify it to edit.'
               : '';
     });
-    // Activity creation belongs to the currently selected calendar month, not to
-    // whichever activity happened to be selected previously. Keeping these scopes
-    // separate prevents a finalized old activity from disabling + New Activity in
-    // a different Draft/Reopened month.
-    const activeMonthWorkflow = monthState(activeMonth(), activeSemester(), activeGroup(), activeMode());
-    const createLocked = activeMode() !== 'Current' || monthStateLocksEditing(activeMonthWorkflow.state);
-    ['addEventButton', 'createEventOnSelectedDate'].forEach((id) => {
-      const control = el(id);
-      if (!control) return;
-      control.disabled = createLocked;
-      control.setAttribute('aria-disabled', createLocked ? 'true' : 'false');
-      control.title = activeMode() !== 'Current'
-        ? 'Return to Current Attendance to create an activity.'
-        : activeMonthWorkflow.state === 'In Review'
-          ? 'Return the selected month for corrections before creating an activity.'
-          : activeMonthWorkflow.state === 'Finalized'
-            ? 'Reopen the selected month before creating an activity.'
-            : '';
-    });
+    // V14 — create-control locking moved into syncPeriodControls() (above),
+    // which also runs when no activity is selected. This render only owns
+    // activity-scoped locks (the selected roster and its toolbar).
     ['editEventButton', 'deleteEventButton'].forEach((id) => {
       const control = el(id);
       if (!control) return;
@@ -2557,6 +2590,7 @@
   window.LSOAttendanceGovernance = {
     getWorkflow,
     workflowState,
+    syncPeriodControls,
     isFinalized: (event, group, mode) => workflowState(event, group, mode) === 'Finalized',
     memberSignals,
     buildAlerts,
