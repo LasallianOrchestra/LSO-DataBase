@@ -49,7 +49,9 @@ only).
 
 HOW TO USE (Administrator)
 --------------------------
-Dashboard -> "Custom Icons" (Brand Studio panel).
+Dashboard -> "Custom Icons" (Brand Studio panel) — the FIRST card at the very
+top of the Dashboard, above the Dashboard Command Center (V124.3 moved it
+there after the Command Center was found to hide legacy-panel markup).
 
 1. PICK A SLOT — icons are grouped: Navigation Dock (12 slots), Dashboard
    Quick Actions (5), Panel & Card Icons (10), System & Status (2). Each
