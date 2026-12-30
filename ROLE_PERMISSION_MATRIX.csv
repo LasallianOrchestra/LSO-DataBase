@@ -1,15 +1,15 @@
-Type,Permission,Administrator,Membership,General Secretary,Staff Account,Trainee/Probationary
-Landing,Default landing page,Dashboard,Dashboard,Dashboard,Dashboard,Duty Hours
-Module,Dashboard,Allowed,Allowed,Allowed,Allowed,Not allowed
-Module,Members,Allowed,Allowed,Not allowed,Allowed,Not allowed
-Module,Member Lookup,Allowed,Allowed,Not allowed,Not allowed,Not allowed
-Module,Contract,Allowed,Allowed,Not allowed,Not allowed,Not allowed
-Module,Monthly Report,Allowed,Allowed,Not allowed,Not allowed,Not allowed
-Module,Attendance,Allowed,Allowed,Allowed,Allowed,Not allowed
-Module,Duty Hours,Allowed,Allowed,Not allowed,Allowed,Allowed
-Module,My Attendance,Not allowed,Not allowed,Not allowed,Not allowed,Allowed
-Module,Action Center,Allowed,Not allowed,Not allowed,Not allowed,Not allowed
-Protected Module,Accounts,Allowed,Protected,Protected,Protected,Protected
-Protected Module,System Health,Allowed,Protected,Protected,Protected,Protected
-Protected Module,Data & Recovery,Allowed,Protected,Protected,Protected,Protected
-Note,Dynamic configuration,Administrator role is locked,Other role defaults can be modified in System Health > Role & Permission Center,Changes are stored in Supabase,Landing page must be an assigned module,Protected system-administration functions cannot be delegated
+Type,Permission,Administrator,Membership,General Secretary,Trainee/Probationary
+Landing,Default landing page,Dashboard (chosen by Administrator),Not granted (set by Administrator),Not granted (set by Administrator),Not granted (set by Administrator)
+Module,Dashboard,Allowed (full access),Not granted (set by Administrator),Not granted (set by Administrator),Not granted (set by Administrator)
+Module,Members,Allowed (full access),Not granted (set by Administrator),Not granted (set by Administrator),Not granted (set by Administrator)
+Module,Member Lookup,Allowed (full access),Not granted (set by Administrator),Not granted (set by Administrator),Not granted (set by Administrator)
+Module,Contract,Allowed (full access),Not granted (set by Administrator),Not granted (set by Administrator),Not granted (set by Administrator)
+Module,Monthly Report,Allowed (full access),Not granted (set by Administrator),Not granted (set by Administrator),Not granted (set by Administrator)
+Module,Attendance,Allowed (full access),Not granted (set by Administrator),Not granted (set by Administrator),Not granted (set by Administrator)
+Module,Duty Hours,Allowed (full access),Not granted (set by Administrator),Not granted (set by Administrator),Not granted (set by Administrator)
+Module,My Attendance,Allowed (full access),Not granted (set by Administrator),Not granted (set by Administrator),Not granted (set by Administrator)
+Module,Action Center,Allowed (full access),Not granted (set by Administrator),Not granted (set by Administrator),Not granted (set by Administrator)
+Protected Module,Accounts,Allowed (full access),Not granted (set by Administrator),Not granted (set by Administrator),Not granted (set by Administrator)
+Protected Module,System Health,Allowed (full access),Not granted (set by Administrator),Not granted (set by Administrator),Not granted (set by Administrator)
+Protected Module,Data & Recovery,Allowed (full access),Not granted (set by Administrator),Not granted (set by Administrator),Not granted (set by Administrator)
+Note,Dynamic configuration,Allowed (full access),Not granted (set by Administrator),Not granted (set by Administrator),Not granted (set by Administrator)

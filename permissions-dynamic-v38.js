@@ -23,7 +23,7 @@
   }
 
   function role() {
-    return window.LSORoleAccess?.role?.(account()) || account()?.role || 'Staff Account';
+    return window.LSORoleAccess?.role?.(account()) || account()?.role || 'Unassigned';
   }
 
   function can(action) {
@@ -32,7 +32,7 @@
   }
 
   function isAdmin() { return role() === 'Administrator'; }
-  function isStaff() { return role() === 'Staff Account'; }
+  function isStaff() { return false; } // V126: Staff Account role removed
   function isMembership() { return role() === 'Membership'; }
   function isSecretary() { return role() === 'General Secretary'; }
   function isTrainee() { return role() === 'Trainee/Probationary'; }

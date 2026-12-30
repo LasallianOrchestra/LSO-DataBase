@@ -13,7 +13,6 @@ window.renderAll = renderAll;
 
   const ROLES = Object.freeze({
     ADMIN: 'Administrator',
-    STAFF: 'Staff Account',
     MEMBERSHIP: 'Membership',
     SECRETARY: 'General Secretary',
     TRAINEE: 'Trainee/Probationary'
@@ -22,7 +21,6 @@ window.renderAll = renderAll;
   const PERMISSIONS = Object.freeze({
     views: Object.freeze({
       [ROLES.ADMIN]: ['dashboardView', 'membersView', 'contractView', 'interviewView', 'monthlyReportView', 'attendanceView', 'dutyHoursView', 'accountsView', 'systemHealthView', 'dataView'],
-      [ROLES.STAFF]: ['dashboardView', 'membersView', 'attendanceView', 'dutyHoursView'],
       [ROLES.MEMBERSHIP]: ['dashboardView', 'membersView', 'contractView', 'monthlyReportView', 'attendanceView', 'dutyHoursView'],
       [ROLES.SECRETARY]: ['dashboardView', 'membersView', 'attendanceView', 'dutyHoursView'],
       // Trainee/Probationary accounts receive two modules only: Duty Hours
@@ -42,7 +40,7 @@ window.renderAll = renderAll;
       saveDraftAttendance: [ROLES.ADMIN, ROLES.MEMBERSHIP, ROLES.SECRETARY],
       finalizeAttendance: [ROLES.ADMIN],
       unlockAttendance: [ROLES.ADMIN],
-      reviewDutyPunches: [ROLES.ADMIN, ROLES.MEMBERSHIP, ROLES.SECRETARY, ROLES.STAFF],
+      reviewDutyPunches: [ROLES.ADMIN, ROLES.MEMBERSHIP, ROLES.SECRETARY],
       // V99: manually switching the 1st/2nd Semester inside Attendance or Duty
       // Hours is a PRIVILEGE, not a right. By default only the Administrator has
       // it. Everyone else — Trainee/Probationary above all — simply follows the
@@ -59,18 +57,16 @@ window.renderAll = renderAll;
       viewSystemHealth: [ROLES.ADMIN],
       writeActivityLog: [ROLES.ADMIN, ROLES.MEMBERSHIP, ROLES.SECRETARY],
       selfDutyPunch: [ROLES.TRAINEE],
-      manageAccessibility: [ROLES.ADMIN, ROLES.STAFF, ROLES.MEMBERSHIP, ROLES.SECRETARY, ROLES.TRAINEE]
+      manageAccessibility: [ROLES.ADMIN, ROLES.MEMBERSHIP, ROLES.SECRETARY, ROLES.TRAINEE]
     }),
     columns: Object.freeze({
       [ROLES.ADMIN]: ['members', 'events', 'attendance', 'duty_hours', 'monthly_reports', 'monthly_reports_compat', 'instruments', 'settings', 'activity_log'],
       [ROLES.MEMBERSHIP]: ['members', 'events', 'attendance', 'duty_hours', 'monthly_reports', 'monthly_reports_compat', 'settings', 'activity_log'],
       [ROLES.SECRETARY]: ['events', 'attendance', 'activity_log'],
-      [ROLES.STAFF]: [],
       [ROLES.TRAINEE]: []
     }),
     attendanceGroups: Object.freeze({
       [ROLES.ADMIN]: ['Official Members', 'Trainee Members', 'Probationary Members'],
-      [ROLES.STAFF]: ['Official Members', 'Trainee Members', 'Probationary Members'],
       [ROLES.MEMBERSHIP]: ['Official Members', 'Trainee Members', 'Probationary Members'],
       [ROLES.SECRETARY]: ['Official Members', 'Trainee Members', 'Probationary Members'],
       [ROLES.TRAINEE]: []
@@ -107,7 +103,8 @@ window.renderAll = renderAll;
 
   function role(account) {
     const value = account?.role;
-    return Object.values(ROLES).includes(value) ? value : ROLES.STAFF;
+    // V126: unknown or missing roles have NO permissions (never a privileged fallback).
+    return Object.values(ROLES).includes(value) ? value : 'Unassigned';
   }
 
   function can(action, account) {

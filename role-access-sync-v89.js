@@ -22,7 +22,7 @@
   const BACKGROUND_POLL_MS = 25000;
   const IDENTITY_FALLBACK_MS = 30000;
   const SESSION_KEY = 'lso_shared_session_v1';
-  const ROLES = new Set(['Administrator','Membership','General Secretary','Staff Account','Trainee/Probationary']);
+  const ROLES = new Set(['Administrator','Membership','General Secretary','Trainee/Probationary']);
 
   let pollTimer = null;
   let identityTimer = null;

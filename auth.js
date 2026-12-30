@@ -473,7 +473,7 @@
       email: account.email || '',
       username: account.username || '',
       displayName: account.displayName || account.username || 'LSO Account',
-      role: ['Administrator', 'Staff Account', 'Membership', 'General Secretary', 'Trainee/Probationary'].includes(account.role) ? account.role : 'Staff Account',
+      role: ['Administrator', 'Membership', 'General Secretary', 'Trainee/Probationary'].includes(account.role) ? account.role : 'Unassigned',
       memberId: String(account.memberId || account.member_id || ''),
       approvalStatus: normalizeApprovalStatus(account),
       disabled: Boolean(account.disabled),

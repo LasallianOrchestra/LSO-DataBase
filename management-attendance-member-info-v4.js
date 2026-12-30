@@ -1512,11 +1512,11 @@
 
   function availableAccountRoles() {
     const configured = Object.values(window.LSOSystemCore?.ROLES || {});
-    return configured.length ? configured : ['Administrator', 'Staff Account', 'Membership', 'General Secretary', 'Trainee/Probationary'];
+    return configured.length ? configured : ['Administrator', 'Membership', 'General Secretary', 'Trainee/Probationary'];
   }
 
   function normalizeAccountRole(role) {
-    return availableAccountRoles().includes(role) ? role : 'Staff Account';
+    return availableAccountRoles().includes(role) ? role : 'Trainee/Probationary';
   }
 
   function returnAccountToPending(account) {
