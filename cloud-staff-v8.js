@@ -708,17 +708,33 @@
     return state ? JSON.parse(JSON.stringify(state)) : null;
   }
 
-  function rpcErrorMessage(error) {
+  function rpcErrorMessage(error, rpcName) {
     const message = String(error?.message || error?.details || error?.hint || 'Unknown database error');
     if (/failed to fetch|networkerror|load failed/i.test(message)) {
       return 'The Supabase project could not be reached. Verify the Project URL, project status, and internet connection.';
     }
-    // V92c: a Supabase statement timeout is not a network problem, and it must not
+    // V125: a Supabase statement timeout is not a network problem, and it must not
     // be shown as "Shared Database needs attention / NET-CONNECTION-001". The
     // database aborted a slow statement, so the operation did not finish. Tell the
     // user what actually happened and that no data was lost.
+    //
+    // V125 (ROOT-CAUSE FIX): the old text pointed at LSO_SEMESTER_MANAGEMENT_V91.sql
+    // for EVERY timeout. That was wrong: the shared-state WRITER
+    // (lso_update_state_v69 -> lso_update_state -> lso_update_state_core) scans the
+    // whole collection once per row while it checks the protection rules, so it ran
+    // for minutes on a large database and was aborted. The semester installer never
+    // touched that path, which is why running it again never helped.
+    // The message now names the operation that was stopped and points at the file
+    // that actually fixes it.
     if (/canceling statement due to statement timeout|statement timeout/i.test(message)) {
-      return 'The database stopped the operation because it took too long, so it did not complete. Nothing was deleted. Run the latest LSO_SEMESTER_MANAGEMENT_V91.sql in Supabase SQL Editor (it fixes the slow operation), then try again.';
+      const operation = String(rpcName || '').trim();
+      const isSemesterOperation = /semester|carry_over|restore_records/i.test(operation);
+      if (isSemesterOperation) {
+        return 'The database stopped the operation because it took too long, so it did not complete. Nothing was deleted. Run the latest LSO_SEMESTER_MANAGEMENT_V91.sql in Supabase SQL Editor (it fixes the slow operation), then try again.';
+      }
+      return 'The database stopped this operation because it took too long, so it did not complete. Nothing was deleted.'
+        + (operation ? ' (stopped while running ' + operation + '.)' : '')
+        + ' Run LSO_UPDATE_STATE_PERFORMANCE_FIX_V125.sql in Supabase SQL Editor — it makes the shared-database writer finish quickly instead of timing out — then try again.';
     }
     // V92c: a missing table/column is an installation problem, not a network one.
     if (/relation .* does not exist/i.test(message)) {
@@ -796,7 +812,7 @@
     }
     const { data, error } = await client.rpc(name, params);
     if (error) {
-      const message = rpcErrorMessage(error);
+      const message = rpcErrorMessage(error, name);
       const technicalMessage = String(error?.message || error?.details || error?.hint || message);
       const sessionInvalid = /invalid or expired session|session expired|invalid session|expired token/i.test(`${message} ${technicalMessage}`);
       if (sessionInvalid) {
@@ -1066,7 +1082,7 @@
     else nextState[column] = value;
     const response = await client.rpc('lso_replace_state', { p_token: sessionToken, p_state: nextState });
     if (response.error) {
-      const error = new Error(rpcErrorMessage(response.error));
+      const error = new Error(rpcErrorMessage(response.error, 'lso_replace_state'));
       error.permissionDenied = /42501|permission denied|access is required|Only the Administrator|role cannot update/i.test(String(response.error?.message || response.error?.details || ''));
       error.technicalMessage = String(response.error?.message || response.error?.details || error.message);
       throw error;
@@ -1100,7 +1116,7 @@
         throw fallbackError;
       }
     }
-    const wrapped = new Error(rpcErrorMessage(response.error));
+    const wrapped = new Error(rpcErrorMessage(response.error, 'lso_update_state_v69'));
     wrapped.isTransportError = isTransportFailure(response.error);
     wrapped.status = response.error?.status || response.error?.statusCode || 0;
     wrapped.technicalMessage = String(response.error?.message || response.error?.details || response.error?.hint || wrapped.message);

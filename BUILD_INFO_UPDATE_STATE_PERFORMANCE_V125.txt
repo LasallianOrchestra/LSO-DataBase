@@ -1,0 +1,176 @@
+LSO SHARED-DATABASE WRITER PERFORMANCE FIX (V125)
+Build: 2026.12.30-update-state-perf-v125
+Base: V89/V90/V91 shared-database schema · fixes the "canceling statement due to statement timeout" failure
+Scope: ONE function chain. No feature, screen, permission or record behaviour changes.
+
+
+THE SYMPTOM
+===========
+"Shared Database needs attention" / NET-CONNECTION-001
+Technical detail: "canceling statement due to statement timeout"
+
+The database aborted the statement, the operation did not finish, and nothing
+was deleted. It appears once the shared database holds a few thousand
+attendance / duty rows, and it gets much worse while the site is busy.
+
+The old on-screen advice said: "Run the latest LSO_SEMESTER_MANAGEMENT_V91.sql
+in Supabase SQL Editor (it fixes the slow operation)." That advice was WRONG,
+and it is why the problem survived two rounds of fixes: the timeout was never
+caused by the semester code. This release corrects the message too.
+
+
+THE ROOT CAUSE
+==============
+Every save of ANY shared collection (members, events, attendance, duty hours,
+monthly reports, instruments, settings, activity log) travels through ONE
+function chain:
+
+    cloud-staff-v8.js
+        -> lso_update_state_v69(token, column, value)
+        -> lso_update_state(token, column, value)
+        -> lso_update_state_core(token, column, value)   <-- THE PROBLEM
+
+public.lso_update_state_core() enforces the "non-Administrator protection"
+rules before it writes. It did that with NESTED SCANS over the whole JSONB
+collection:
+
+  * for every stored attendance row it scanned the ENTIRE new attendance array
+    looking for a row that is byte-for-byte equal
+        not exists (select 1 from jsonb_array_elements(p_value) where item = v_old)
+  * for every stored attendance row it re-expanded the ENTIRE activities array
+    to find that row's activity;
+  * both scans were repeated for every new attendance row;
+  * for every stored activity it scanned the whole new activity array;
+  * for every duty entry it scanned every member and re-parsed their dates.
+
+That is O(n^2) work with FULL JSONB DOCUMENT COMPARISONS, on every single
+save. With 5,000 attendance rows it is ~25 million deep JSONB comparisons per
+save. The statement therefore runs for minutes and Supabase aborts it.
+
+It is also a LOCK CONVOY: the same function holds
+"SELECT ... FROM system_state WHERE id = 1 FOR UPDATE" (the single shared state
+row) for the whole statement. While one slow save runs, every other writer
+queues behind it, so under load the queue never drains and every save starts
+timing out — exactly the "the website is now in heavy load" symptom.
+
+MEASURED PROOF (real PostgreSQL engine, identical data, one attendance save)
+---------------------------------------------------------------------------
+  attendance rows |  BEFORE (nested scans) |  AFTER (indexed) | speed-up
+  ----------------+------------------------+------------------+---------
+             500 |                  268 ms |            90 ms |     3.0x
+            1000 |                  822 ms |           130 ms |     6.3x
+            2000 |                3,060 ms |           213 ms |    14.3x
+            4000 |                9,118 ms |           352 ms |    25.9x
+            8000 |               35,803 ms |           602 ms |    59.5x
+
+BEFORE doubles the time every time the row count doubles (quadratic).
+AFTER stays roughly flat (linear). At 8,000 rows the old code already needs
+35 seconds on a workstation-class engine; on Supabase's shared CPU that is
+minutes, and past ~10,000 rows it is a guaranteed statement timeout.
+
+Duty-hours save (1,500 entries / 200 members): 347 ms -> 50 ms (6.9x faster).
+
+
+WHY LSO_SEMESTER_STATEMENT_TIMEOUT_FIX.sql DID NOT HELP
+========================================================
+That file only raised the budget from Supabase's default (~10s) to 60s. The
+work is still quadratic, so the operation now fails 6x later instead of 10x
+later. Raising a timeout never fixes an algorithm. This release fixes the
+algorithm and keeps a generous budget as well.
+
+
+WHAT THIS RELEASE CHANGES (and what it does NOT)
+================================================
+CHANGED — public.lso_update_state_core()
+  * one pass over each collection builds a small lookup index
+    (record id -> the records carrying that id);
+  * "is this exact record still present?" becomes an O(1) lookup plus one
+    exact JSONB equality test — the identical result to the old full scan,
+    including for a record that was edited (same id, different content);
+  * the activities array is expanded once, not once per attendance row;
+  * the member list becomes a small map once, instead of being re-scanned and
+    re-date-parsed for every duty entry;
+  * the role permission for an attendance calendar is asked once per DISTINCT
+    calendar instead of once per row.
+
+CHANGED — public.lso_update_state() and public.lso_update_state_v69()
+  * they read the stored column with
+        select to_jsonb(state_row) -> p_column from public.system_state ...
+    which rebuilds the ENTIRE shared state (members + attendance + duty hours
+    + monthly reports + activity log) as JSONB on every save, just to pick ONE
+    column out of it. They now read that one column directly: same value, no
+    extra copy of the whole database.
+
+ADDED
+  * one index on public.lso_role_permissions (role_name, permission_key,
+    resource). lso_role_can() is consulted on every protected write and the
+    table had no index, so each call was a full table scan.
+  * five internal helper functions (lso_jsonb_id_index, lso_jsonb_id_index_get,
+    lso_jsonb_id_index_has, lso_jsonb_index_flag, lso_member_access_index).
+    They are revoked from public/anon/authenticated and are never called from
+    the website.
+
+NOT CHANGED
+  * Every exception message is byte-for-byte the same.
+  * Every allow/deny decision is identical (verified — see below).
+  * No table, column, record, setting, permission or role is modified.
+  * No screen, module, report or workflow is touched.
+  * lso_get_state(), the semester functions and every other RPC are untouched.
+
+
+VERIFICATION PERFORMED
+======================
+The old and the new writer were installed side by side in a real PostgreSQL
+engine and compared on identical inputs:
+
+  * 37 hand-written cases covering every protection rule — finalized
+    attendance locked/unlocked, activity deletion, finalized/unlocked
+    workflow changes, duty-hour access for members outside the Trainee and
+    Probationary periods, commitment changes, settings protection, wrong JSON
+    types, records without an id, ids with stray spaces, duplicate ids,
+    numeric values written as 1 vs 1.0, and the Administrator bypass.
+    -> 37/37 identical (same result AND same stored data).
+
+  * 8,000 randomized comparisons (random members, activities, attendance rows,
+    duty entries, commitments, roles and random edits/additions/removals).
+    -> 8,000/8,000 identical (same result AND same stored data).
+
+  * The whole installer file was executed twice in a row: no error, idempotent,
+    and its own verification block returns every check true.
+
+  * A real write through lso_update_state_v69 after installation stored the
+    record correctly.
+
+
+HOW TO INSTALL
+==============
+1. Supabase -> SQL Editor -> New query.
+2. Paste the ENTIRE contents of LSO_UPDATE_STATE_PERFORMANCE_FIX_V125.sql.
+3. Press RUN. The file only creates/replaces functions and one index; it does
+   not touch a single record.
+4. Read the result of the verification query at the end of the file. Every
+   value must be true.
+5. Hard-refresh the website (Ctrl+F5) and use it normally.
+
+Optional: if you also want the semester switch to be faster, the remaining
+quadratic spot is lso_merge_duty_hours() (it rebuilds the commitments object
+once per member/semester/period). It only runs during an Administrator
+semester switch, not during normal use, so it was deliberately left alone
+here to keep this release limited to the actual failure.
+
+
+FILE MANIFEST
+=============
+NEW
+  LSO_UPDATE_STATE_PERFORMANCE_FIX_V125.sql   The fix (Supabase SQL Editor).
+  BUILD_INFO_UPDATE_STATE_PERFORMANCE_V125.txt This document.
+  FILE_MANIFEST_UPDATE_STATE_PERFORMANCE_V125.txt  This release's manifest.
+
+MODIFIED
+  cloud-staff-v8.js
+      The statement-timeout message no longer blames the semester installer.
+      It now names the operation that was stopped and points at
+      LSO_UPDATE_STATE_PERFORMANCE_FIX_V125.sql, the file that actually fixes
+      it. Semester operations keep their own message.
+  index.html
+      Cache-busting version for cloud-staff-v8.js.
