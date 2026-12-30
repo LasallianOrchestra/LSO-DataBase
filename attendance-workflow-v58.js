@@ -117,6 +117,10 @@
       updateHeaderActions(activeTab);
       updatePanelVisibility(activeTab);
       updateTabMetrics();
+      // V14 — a tab switch can change the roster mode (Current ↔ Archive) and
+      // the finalized-month lock must follow immediately, not after the next
+      // scheduled governance render. One owner: governance.syncPeriodControls.
+      window.LSOAttendanceGovernance?.syncPeriodControls?.();
       try { localStorage.setItem(STORAGE_KEY, activeTab); } catch { /* device storage can be blocked */ }
     } finally {
       applying = false;

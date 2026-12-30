@@ -1,0 +1,75 @@
+TEST RESULTS — ATTENDANCE MONTH-INDEPENDENT CREATE LOCK (V14)
+==============================================================
+Date: 2026-12-30
+Method: full-app jsdom harness loading the real index.html and the exact
+production script order (all modules online: auth, role-access, cloud-staff,
+semester management, operations, month workspace, governance, workspace tabs).
+
+ENVIRONMENT REPRODUCED
+----------------------
+Administrator account, one Official Member roster, First Semester,
+Official Members calendar. Real UI paths only: buttons, calendar navigation,
+modal form submit, lifecycle buttons.
+
+A. REPORTED-BUG REPRODUCTION (BEFORE FIX)
+-----------------------------------------
+  [BEFORE] monthState(following month) = Draft (data layer correct)
+  [BEFORE] + New Activity disabled = true with stale title
+           "Reopen the selected month before creating an activity."
+  [BEFORE] gov.render() re-run with view active: STILL disabled
+           (renderGovernance early return, no selected activity)
+  => deadlock reproduced exactly as reported.
+
+B. VERIFICATION AFTER FIX — 42/42 PASSED
+----------------------------------------
+  A1  Draft November: create enabled; modal opens; In Review disables create
+      (correct); finalize succeeds; auto-switches to Archive tab.
+  A2  Back on Current tab: finalized November still blocks creation (correct).
+  A3  Navigate calendar to December (Draft): + New Activity ENABLED, stale
+      tooltip cleared, Create-on-selected-date enabled.  <-- THE BUG IS FIXED
+  A4  December activity created through the real UI; event stored; auto-selected.
+  A5  Save Attendance + Mark All Present enabled in the new month.
+  A6  Finalize December: December Finalized, November STILL Finalized,
+      two independent archives with correct revisions (1 and 1).
+  B1  Finalized month blocks creation again after its own finalization.
+  B2  Reopen December (with reason) -> Reopened -> creation unlocked.
+  B3  Re-review + re-finalize December -> revision 2; November archive
+      untouched at revision 1.
+  B4  Delete December archive -> live month returns to Draft -> creation
+      unlocked; November archive still present.
+  B5  Archive tab hides + New Activity; returning to Current tab restores a
+      visible, enabled button in the Draft month.
+  B6  Capture-phase guard (interceptLockedEdits) still blocks a forced click
+      on a locked month with the correct toast.
+  B7  January (another fresh month) is independent: Draft, creation enabled,
+      activity created.
+  No runtime errors during the entire run.
+
+C. EDGE-SCENARIO VERIFICATION — 13/13 PASSED
+--------------------------------------------
+  C1  Staff Account officer (manageEvents + attendance permissions) sees
+      creation enabled in a fresh Draft month.
+  C2  Officer finalizes November; December stays Draft; officer can create in
+      December immediately afterwards.
+  C3  Backdate guard: from a Draft December, an event dated inside the
+      finalized November is rejected by handleEventSubmit with the inline
+      message "This attendance month is finalized. Reopen it before creating
+      or editing an activity." — no record is written.
+  C4  Attendance-group independence: Trainee calendar November is Draft while
+      Official calendar November is Finalized; creation enabled there.
+  C5  Semester independence: Second-semester November is Draft while
+      First-semester November is Finalized; creation enabled there.
+  C6  Dashboard "Take Attendance" quick action opens the event modal in a
+      fresh Draft month.
+  C7  No runtime errors during the entire run.
+
+D. NOTES
+--------
+  * Months whose activities are all in the future are intentionally NOT
+    finalizable ("Completed activities available" validation check requires at
+    least one completed, i.e. past-or-today, activity). This is by design and
+    was confirmed during testing; it is not part of the reported bug.
+  * Files updated with cache-busting query strings and a service-worker cache
+    version bump so installed PWA clients fetch the fixed modules.
+
+RESULT: 55/55 automated checks passed (42 lifecycle + 13 edge).

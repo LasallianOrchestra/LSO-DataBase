@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  window.__LSO_ATTENDANCE_WORKFLOW_VERSION__ = 'v10-semestral-verified-month-count';
+  window.__LSO_ATTENDANCE_WORKFLOW_VERSION__ = 'v11-month-independent-create-lock';
 
   const el = (id) => document.getElementById(id);
   const qsa = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -1144,6 +1144,11 @@
     renderOverallAttendance();
     renderIndividualAttendance();
     renderCalendar();
+    // V14 — recompute the month-scoped create/roster locks synchronously on
+    // every calendar navigation. The reactive governance render still runs,
+    // but this makes + New Activity correct the instant the month changes and
+    // no longer depends on an activity being selected or a scheduled render.
+    window.LSOAttendanceGovernance?.syncPeriodControls?.();
     renderFuturisticDashboardSignals();
     window.LSOAttendanceWorkspace?.refresh?.();
   }

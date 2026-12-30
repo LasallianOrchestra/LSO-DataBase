@@ -1,0 +1,112 @@
+ATTENDANCE MONTH-INDEPENDENT CREATE LOCK — V14 GUIDE
+=====================================================
+
+Release: v14-month-independent-create-lock (2026-12-30)
+Files changed:
+  - attendance-governance-v2.js   (root-cause fix, lock owner extracted)
+  - workflow-attendance-month-v6.js (instant re-sync on calendar navigation)
+  - attendance-workflow-v58.js    (instant re-sync on workspace tab/mode switch)
+  - index.html                    (cache-busting query strings)
+  - service-worker-enterprise-v41.js / pwa-enterprise-v41.js (cache version bump)
+
+PROBLEM REPORT
+--------------
+After finalizing one month's attendance, officers could not create any
+activity in the following month. The "+ New Activity" button stayed disabled
+with the tooltip "Reopen the selected month before creating an activity."
+even though the following month was a normal Draft month.
+
+ROOT CAUSE (one bug, one deadlock)
+----------------------------------
+The disable/enable state of the activity-creation controls
+(+ New Activity and Create on Selected Date) was synced inside
+renderGovernance() — but BELOW its early return:
+
+    function renderGovernance() {
+      const event = selectedEvent();
+      ...
+      if (!event) return;              // <-- early return
+      ...
+      // create-lock sync lived here, unreachable without a selected activity
+      control.disabled = createLocked;
+    }
+
+What made it a deadlock, step by step:
+
+  1. You finalize month A. Governance correctly disables creation for that
+     month and the app switches to the Monthly Archive view.
+  2. You return to Current Attendance and navigate the calendar to month B.
+  3. Changing months clears the selected activity (selectedEventId = null).
+  4. Governance re-renders, but with no selected activity renderGovernance()
+     hits the early return, so the create-lock sync never runs again.
+  5. The buttons keep month A's Finalized lock — stale tooltip included —
+     forever. A fresh month has no activities to select, so nothing can ever
+     re-run the full render path. The data layer was already month-independent
+     (each month has its own lifecycle key); only the UI lock was not.
+
+THE FIX — all month-scoped locks settled in ONE place
+------------------------------------------------------
+attendance-governance-v2.js:
+
+  * New function syncPeriodControls() is now the SINGLE OWNER of every
+    month-scoped control lock. It reads only the ACTIVE month's own
+    lifecycle state (month + semester + group + roster mode), so finalizing
+    one month can never lock another month:
+
+      - addEventButton + createEventOnSelectedDate:
+          disabled only when the roster mode is not Current, or when the
+          ACTIVE month itself is In Review / Finalized. The tooltip is
+          recomputed from the active month's real state, so the stale
+          "Reopen the selected month" copy is gone.
+      - Mark All Present / Save Attendance toolbar:
+          released when no activity is selected (nothing to lock). Both
+          handlers already self-guard, and selecting an activity re-locks
+          them from that activity's own month.
+
+  * renderGovernance() now calls syncPeriodControls() FIRST, before its
+    selected-activity early return. Month-scoped locks no longer depend on
+    an activity being selected. The old duplicated block was removed, so
+    there is exactly one owner.
+
+  * syncPeriodControls is exported on window.LSOAttendanceGovernance.
+
+workflow-attendance-month-v6.js (renderEverything):
+  * Calls governance.syncPeriodControls() synchronously after the calendar
+    render, so navigating Previous/Next month updates the buttons instantly
+    instead of depending on a scheduled reactive render.
+
+attendance-workflow-v58.js (applyWorkspace):
+  * Calls governance.syncPeriodControls() on every tab application, so
+    switching Current Attendance / Monthly Archive / Semester Summary — which
+    can flip the roster mode — re-syncs the locks immediately.
+
+GUARANTEES AFTER THE FIX (month independence)
+---------------------------------------------
+  * Every calendar month owns its lifecycle state under
+    attendancePeriodGovernance.monthFinalizations keyed by
+    <semester>::<group>::<roster mode>::<month>. Finalizing month A writes
+    only month A's key.
+  * Finalizing month A never touches month B's Draft/Review state, activities,
+    or attendance records. Verified: after finalizing two months, both
+    archived copies and revisions stay intact and independent.
+  * Creation is allowed in any Draft or Reopened month, regardless of what
+    any other month's state is.
+  * Creation is still blocked — correctly — in a month that is In Review or
+    Finalized, by three layers:
+      1. syncPeriodControls disables the buttons (state-driven, always fresh).
+      2. interceptLockedEdits capture-phase guard blocks a forced click with
+         an explanatory toast.
+      3. handleEventSubmit validates the TARGET month of the event date, so a
+         date typed into a finalized month is rejected even from a Draft month
+         (no backdating into locked months).
+  * Group calendars (Official / Trainee / Probationary) and semesters (1st /
+    2nd) remain fully independent of each other.
+
+UNLOCK PATHS (unchanged, now reliable)
+--------------------------------------
+  * In Review month: "Return for Corrections" -> Draft -> creation unlocks.
+  * Finalized month: Administrator "Reopen Month" with reason -> Reopened ->
+    creation unlocks; after corrections the month is reviewed and finalized
+    again as a new archive revision.
+  * Deleting a validated archive returns its live month to Draft -> creation
+    unlocks (previously this also stayed stuck behind the stale lock).
