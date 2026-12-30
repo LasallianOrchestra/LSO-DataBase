@@ -149,3 +149,33 @@ simply ignored.
 Verification: 22/22 checks (structure, popover open/close/outside/Escape,
 12-slot registry with the owner's labels, dock application, and the SQL
 regex proof: old rejected all 12 keys, new accepts all 12).
+
+---------------------------------------------------------------------------
+V124.5 — SEMESTER MANAGEMENT / ATTENDANCE SPLIT (2026.12.30)
+---------------------------------------------------------------------------
+User-reported problem: uploading a "Semester Management" icon changed the
+Attendance dock icon instead.
+
+Root cause: V124.4 mapped the "Semester Management" list entry onto the
+Attendance dock button, but the website has a REAL, separate Semester
+Management dock button (#lsoSemesterNav, calendar icon, injected into the
+dock by semester-management-v91.js before the Account button). That button
+never had an icon slot.
+
+Fix (targeted):
+- semester-management-v91.js: buildNavItem now tags the button with
+  data-icon-slot="dockSemester" (one attribute, no logic change).
+- icon-studio-v124.js: dockAttendance is labeled "Attendance" again; a new
+  "Semester Management" slot (dockSemester) targets the real button;
+  "My Attendance (Trainee/Probationary)" stays its own slot. Lazy default
+  capture records the original calendar SVG before any injection, so resets
+  restore it exactly regardless of load timing.
+- Registry is now the 13 dock icons in dock order. Attendance (shared
+  module), Semester Management (dedicated button), and My Attendance
+  (trainee/probationary) are three distinct, separate icons.
+- SQL unchanged: the format validator already accepts dockSemester.
+- Per-release cache markers bumped (service worker + PWA).
+
+Verified: semester uploads land on #lsoSemesterNav only; the Attendance
+icon is untouched; pack updates restore the original calendar SVG exactly;
+13-option studio grid lists all three attendance-related slots distinctly.
