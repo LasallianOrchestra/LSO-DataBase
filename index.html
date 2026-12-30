@@ -56,7 +56,7 @@
 <link href="apple-touch-icon.png?v=20260721-pwa-v1" rel="apple-touch-icon"/>
 <link href="manifest.webmanifest?v=20260814-system-refresh-v73" rel="manifest"/>
 <link href="lso-ui-bundle-v73.css?v=20261124-member-directory-table-v108" rel="stylesheet"/>
-<link href="lso-appearance-theme-v101.css?v=20261229-icon-studio-v124" rel="stylesheet"/>
+<link href="lso-appearance-theme-v101.css?v=20261230-icon-studio-v124-4" rel="stylesheet"/>
 <link href="members-directory-print-v1.css?v=20261124-member-directory-table-v108" rel="stylesheet"/>
 <link href="account-password-vault-v123.css?v=20261228-password-vault-v123.3" rel="stylesheet"/>
 <style id="lso-login-color-critical-v6">
@@ -249,6 +249,30 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <span class="v69-environment-badge" id="v69EnvironmentBadge" title="Deployment environment">PRODUCTION</span>
 
 <button aria-label="Open accessibility and display controls" class="icon-button accessibility-launcher" id="accessibilityButton" title="Accessibility &amp; Display" type="button">Aa</button>
+<div class="icon-studio-center admin-only" id="iconStudioCenter">
+<button aria-expanded="false" aria-haspopup="dialog" aria-label="Custom icons" class="icon-button icon-studio-launcher" id="iconStudioLauncher" title="Custom Icons (Brand Studio)" type="button"><svg aria-hidden="true" class="icon-studio-launcher-icon" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 .47 17.98c1.6.06 2.28-.98 1.62-2.16-.83-1.5.27-3.12 1.97-3.12h1.94A3.99 3.99 0 0 0 22 11.7C21.7 6.8 17.4 3 12 3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="7.4" cy="10.6" r="1.25" fill="currentColor"/><circle cx="10.3" cy="6.9" r="1.25" fill="currentColor"/><circle cx="14.9" cy="7.3" r="1.25" fill="currentColor"/></svg></button>
+<section aria-label="Custom icons studio" class="icon-studio-popover hidden" id="iconStudioPopover" role="dialog">
+<header class="icon-studio-popover-header">
+<div><p class="eyebrow">Brand Studio</p><h3 id="iconStudioTitle">Custom Icons</h3><p class="icon-studio-popover-sub">One shared pack for the whole website — every account sees the same icons.</p></div>
+<span class="icon-studio-sync hidden" id="iconStudioSync" role="status">Checking shared pack…</span>
+</header>
+<div class="icon-studio-groups" id="iconStudioGroups"></div>
+<div class="dock-icon-row icon-studio-row">
+<div class="icon-studio-preview" id="iconStudioPreview" aria-label="Selected icon preview"></div>
+<div class="dock-icon-controls icon-studio-controls">
+<div class="icon-studio-buttons">
+<input type="file" id="iconStudioInput" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden/>
+<button class="button button-light" id="iconStudioChoose" type="button">Choose image</button>
+<button class="button button-primary hidden" id="iconStudioApply" type="button">Apply to all accounts</button>
+<button class="button button-secondary hidden" id="iconStudioDiscard" type="button">Discard preview</button>
+<button class="button hero-ghost-button hidden" id="iconStudioReset" type="button">Reset this icon</button>
+</div>
+</div>
+</div>
+<p class="dock-icon-status icon-studio-status" id="iconStudioStatus" role="status">Select an icon above to customize it.</p>
+<div class="icon-studio-footer"><button class="button button-danger" id="iconStudioResetAll" type="button">Reset ALL icons to defaults</button></div>
+</section>
+</div>
 <div class="notification-center" id="notificationCenter">
 <button aria-expanded="false" aria-label="Open notifications" class="notification-button" data-icon-slot="navBell" id="notificationButton" type="button">
 <svg aria-hidden="true" class="notification-bell-icon" viewbox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path></svg>
@@ -269,29 +293,6 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 </div>
 </header>
 <section class="view active" id="dashboardView">
-<article class="panel dock-icon-panel icon-studio-panel admin-only">
-<div class="panel-header compact-panel-header">
-<div><p class="eyebrow">Brand Studio</p><h3>Custom Icons</h3><p class="panel-subtitle">One shared icon pack for the whole website — upload once, and every account sees the same icons automatically.</p></div>
-<span class="icon-studio-sync hidden" id="iconStudioSync" role="status">Checking shared pack…</span>
-</div>
-<div class="icon-studio-groups" id="iconStudioGroups"></div>
-<div class="dock-icon-row icon-studio-row">
-<div class="icon-studio-preview" id="iconStudioPreview" aria-label="Selected icon preview"></div>
-<div class="dock-icon-controls icon-studio-controls">
-<div class="icon-studio-buttons">
-<input type="file" id="iconStudioInput" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden/>
-<button class="button button-light" id="iconStudioChoose" type="button">Choose image</button>
-<button class="button button-primary hidden" id="iconStudioApply" type="button">Apply to all accounts</button>
-<button class="button button-secondary hidden" id="iconStudioDiscard" type="button">Discard preview</button>
-<button class="button hero-ghost-button hidden" id="iconStudioReset" type="button">Reset this icon</button>
-</div>
-</div>
-</div>
-<p class="dock-icon-status icon-studio-status" id="iconStudioStatus" role="status">Select an icon above to customize it.</p>
-<div class="icon-studio-footer">
-<button class="button button-danger" id="iconStudioResetAll" type="button">Reset ALL icons to defaults</button>
-</div>
-</article>
 <div aria-live="polite" id="dashboardCommandCenterV4"></div>
 <div aria-live="polite" id="v69DashboardAnalytics"></div>
 <div class="hero-card dashboard-hero dashboard-v4-legacy">
@@ -1376,7 +1377,7 @@ html[data-lso-theme="night"] .auth-card{background:#101c17!important;color:#edf6
 <script src="account-password-vault-v123.js?v=20261228-password-vault-v123.3"></script>
 <script src="ui-enhancements.js?v=20260913-responsive-fixes-v75"></script>
 <script src="dashboard-enhancements.js?v=20260814-system-refresh-v73"></script>
-<script src="icon-studio-v124.js?v=20261229-icon-studio-v124"></script>
+<script src="icon-studio-v124.js?v=20261230-icon-studio-v124-4"></script>
 <script src="renderall-compat-v25.js?v=20260725-mobile-cache-v25"></script>
 <script src="workflow-attendance-month-v6.js?v=20261224-semester-permission-punch-fix-v99"></script>
 <script src="attendance-governance-v2.js?v=20260915-print-live-feed-fix"></script>

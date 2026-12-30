@@ -117,3 +117,35 @@ Fix (V124.3):
 Verification: 12/12 regression checks (hide rule cannot match the panel;
 panel is first child; dcc host intact; 29 slots; studio grid builds; dock
 application works under the new DOM order).
+
+---------------------------------------------------------------------------
+V124.4 — TOPBAR POPOVER + 12-ICON REGISTRY + SAVE FIX (2026.12.30)
+---------------------------------------------------------------------------
+Two user-reported problems fixed:
+
+1. "Unknown icon slot" when applying an icon.
+   Root cause: the SQL validator accepted only lowercase slot keys
+   (^[a-z][a-z0-9_]{2,60}$) while every key is camelCase (dockDashboard,
+   dockMembers, ...). Every save was rejected by the database.
+   Fix: LSO_ICON_CUSTOMIZER_V124_INSTALL.sql now uses
+   ^[a-z][a-zA-Z0-9_]{2,60}$ — re-run the file once (idempotent) to update
+   the function in place. No data cleanup needed (no save ever succeeded).
+
+2. The dashboard card took too much space and pushed the greeting hero down.
+   Fix: the studio is now a compact popover opened from a palette button in
+   the top bar, alongside "Shared database connected", the PRODUCTION badge
+   and the "Aa" button (same pattern as the notification popover). The
+   dashboard card was removed entirely, so the greeting hero is back at the
+   very top. Outside click and Escape close it; Administrator-only.
+
+Registry reduced to exactly the 12 navigation dock icons (owner's list):
+Dashboard, Members, Contract Maker, Interview, Monthly Report Attendance,
+Duty Hours, Semester Management (the Attendance dock button), Account,
+System Administrator, Data & Recovery, Log Out, My Attendance. Dashboard
+quick actions, duty cards, recovery cards, the bell, and the system-notice
+icon are no longer customizable. Old non-dock rows in lso_icon_pack are
+simply ignored.
+
+Verification: 22/22 checks (structure, popover open/close/outside/Escape,
+12-slot registry with the owner's labels, dock application, and the SQL
+regex proof: old rejected all 12 keys, new accepts all 12).
