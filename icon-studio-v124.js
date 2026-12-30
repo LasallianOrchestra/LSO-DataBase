@@ -38,8 +38,13 @@
   const RETRY_OFFLINE_MS = 60_000;
 
   // ---------------------------------------------------------------------------
-  // Icon slot registry — V124.4: exactly the 12 navigation dock icons, in the
-  // owner's own naming. Nothing else on the website is customizable.
+  // Icon slot registry — V124.5: the navigation dock icons, in dock order,
+  // with Attendance / Semester Management / My Attendance as three distinct
+  // slots:
+  //   Attendance          — the shared attendance module (every account)
+  //   Semester Management — the dedicated calendar dock button (#lsoSemesterNav)
+  //                         injected by semester-management-v91.js
+  //   My Attendance       — the trainee / probationary attendance view
   // selector   finds the live element (must carry the same data-icon-slot).
   // mode       'replace'    the element's whole content becomes the icon.
   //            'firstChild' only the first matching child is replaced
@@ -56,13 +61,14 @@
         { key: 'dockContract', label: 'Contract Maker' },
         { key: 'dockInterview', label: 'Interview' },
         { key: 'dockMonthly', label: 'Monthly Report Attendance' },
+        { key: 'dockAttendance', label: 'Attendance' },
         { key: 'dockDuty', label: 'Duty Hours' },
-        { key: 'dockAttendance', label: 'Semester Management' },
+        { key: 'dockOwnAttendance', label: 'My Attendance (Trainee/Probationary)' },
+        { key: 'dockSemester', label: 'Semester Management' },
         { key: 'dockAccount', label: 'Account' },
         { key: 'dockSystem', label: 'System Administrator' },
         { key: 'dockData', label: 'Data & Recovery' },
-        { key: 'dockLogout', label: 'Log Out' },
-        { key: 'dockOwnAttendance', label: 'My Attendance' }
+        { key: 'dockLogout', label: 'Log Out' }
       ]
     }
   ];
@@ -128,7 +134,7 @@
   function captureDefaults() {
     ALL_SLOTS.forEach((slot) => {
       const node = slotEl(slot.key);
-      if (!node) return;
+      if (!node) return; // dynamic slots (e.g. dockSemester) capture lazily
       if (slot.mode === 'firstChild') {
         const child = slot.childSelector ? node.querySelector(slot.childSelector) : node.firstChild;
         defaults[slot.key] = child ? child.outerHTML : '';
@@ -136,6 +142,25 @@
         defaults[slot.key] = node.innerHTML;
       }
     });
+  }
+
+  // Dynamic slots (created by other modules after this script ran, such as the
+  // Semester Management dock button) get their original markup captured the
+  // first time the element is seen — always BEFORE a custom icon is injected,
+  // so a reset can restore the built-in icon exactly.
+  function ensureDefault(key) {
+    if (defaults[key] !== undefined) return defaults[key];
+    const node = slotEl(key);
+    if (!node || node.querySelector(`img.lso-custom-icon[data-slot="${key}"]`)) return '';
+    const slot = SLOT_BY_KEY.get(key);
+    if (!slot) return '';
+    if (slot.mode === 'firstChild') {
+      const child = slot.childSelector ? node.querySelector(slot.childSelector) : node.firstChild;
+      defaults[key] = child ? child.outerHTML : '';
+    } else {
+      defaults[key] = node.innerHTML;
+    }
+    return defaults[key];
   }
 
   function customImgHtml(key, dataUrl) {
@@ -154,6 +179,7 @@
         if (existingImg.getAttribute('src') !== dataUrl) existingImg.setAttribute('src', dataUrl);
         return;
       }
+      if (defaults[key] === undefined) ensureDefault(key); // capture before replacing
       if (slot.mode === 'firstChild') {
         const child = slot.childSelector ? node.querySelector(slot.childSelector) : node.firstChild;
         if (child) child.outerHTML = customImgHtml(key, dataUrl);
@@ -327,7 +353,7 @@
   function currentIconHtml(key, forThumb) {
     const dataUrl = pack[key] || '';
     if (dataUrl) return customImgHtml(key, dataUrl);
-    return defaults[key] || '';
+    return ensureDefault(key) || '';
   }
 
   function buildStudioGrid() {
