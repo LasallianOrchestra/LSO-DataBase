@@ -31,7 +31,7 @@
   // while the synchronized Settings overlay retains the new grant until a
   // native permission schema is in place.
   const EXTENDED_PERMISSION_VIEWS = new Set(['interviewView', 'ownAttendanceView']);
-  const PERMISSION_ROLES = new Set(['Membership', 'General Secretary', 'Staff Account', 'Trainee/Probationary']);
+  const PERMISSION_ROLES = new Set(['Membership', 'General Secretary', 'Trainee/Probationary']);
   const ADMIN_OWNED_SETTINGS_KEYS = [MAINTENANCE_SETTINGS_KEY, PERMISSION_OVERLAY_SETTINGS_KEY];
   const KEY_TO_COLUMN = {
     lso_member_database_v1: 'members',
@@ -299,7 +299,7 @@
   function canReviewDutyPunches() {
     if (!sessionAccount) return false;
     if (window.LSORoleAccess?.can) return window.LSORoleAccess.can('reviewDutyPunches', sessionAccount);
-    return ['Administrator', 'Membership', 'General Secretary', 'Staff Account'].includes(sessionAccount.role);
+    return ['Administrator', 'Membership', 'General Secretary'].includes(sessionAccount.role);
   }
 
   function canManageDutyHours() {
@@ -313,16 +313,14 @@
   }
 
   function emitReadOnlyDenied(column = '') {
-    const role = sessionAccount?.role || 'Staff Account';
+    const role = sessionAccount?.role || 'Unassigned';
     const message = isTraineeAccount()
       ? 'Trainee/Probationary accounts may submit only their own Duty Hours punches.'
       : role === 'Membership'
         ? 'Membership access cannot save this system area.'
         : role === 'General Secretary'
           ? 'General Secretary access follows the permissions assigned by the Administrator.'
-          : role === 'Staff Account'
-            ? 'Staff access follows the permissions assigned by the Administrator.'
-            : 'This account has read-only access.';
+          : 'This account has read-only access.';
     emit('lso:permission-denied', { message, column });
   }
 
@@ -1761,7 +1759,7 @@
     sessionAccount = account || null;
     if (sessionToken) {
       startPolling();
-      const role = sessionAccount?.role || 'Staff Account';
+      const role = sessionAccount?.role || 'Unassigned';
       if (online || lastConnectionSuccessAt) {
         markConnectionSuccess();
         status('online', role === 'Administrator'
@@ -1772,9 +1770,7 @@
               ? 'Shared database connected • Attendance operations access'
               : isTraineeAccount()
                 ? 'Shared database connected • Duty Hours submission access'
-                : role === 'Staff Account'
-                  ? 'Shared database connected • Attendance monitoring and Duty Hours review access'
-                  : 'Shared database connected • Read-only access');
+                : 'Shared database connected • Read-only access');
       } else {
         connectionState = 'checking';
         status('syncing', 'Verifying shared database connection…');

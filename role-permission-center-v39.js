@@ -5,7 +5,7 @@
   const safe = (value) => String(value ?? '').replace(/[&<>'"]/g, (char) => ({ '&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;' }[char]));
   const clone = (value) => JSON.parse(JSON.stringify(value || {}));
   const ADMIN = 'Administrator';
-  const ROLES = ['Administrator','Membership','General Secretary','Staff Account','Trainee/Probationary'];
+  const ROLES = ['Administrator','Membership','General Secretary','Trainee/Probationary'];
   const VIEW_DEFS = [
     ['dashboardView','Dashboard','Operational overview, quick actions, workflow cards, alerts, and live summaries.'],
     ['membersView','Members','Member directory, stage monitoring, profile information, and member photo management.'],

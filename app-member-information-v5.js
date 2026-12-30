@@ -317,7 +317,9 @@
   function setView(viewId) {
     if (!document.getElementById(viewId)) viewId = 'dashboardView';
     const account = window.LSOAuth?.getActiveAccount?.() || window.LSOCurrentAccount || null;
-    if (window.LSORoleAccess && !window.LSORoleAccess.canAccessView(viewId, account)) {
+    if (window.LSORoleAccess && !window.LSORoleAccess.viewsForRole(account).length) {
+      viewId = 'noModulesView';
+    } else if (window.LSORoleAccess && !window.LSORoleAccess.canAccessView(viewId, account)) {
       const fallback = window.LSORoleAccess.defaultView(account);
       if (viewId !== fallback) showToast(window.LSORoleAccess.deniedMessage(), true);
       viewId = fallback;
@@ -335,7 +337,8 @@
       ownAttendanceView: 'My Attendance',
       accountsView: 'Account Management',
       systemHealthView: 'System Administration',
-      dataView: 'Data & Recovery'
+      dataView: 'Data & Recovery',
+      noModulesView: 'Access'
     };
     el('pageTitle').textContent = titleMap[viewId] || 'LSO Member Database';
     el('sidebar')?.classList.remove('open');

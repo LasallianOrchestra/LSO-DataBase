@@ -43,7 +43,7 @@
   }
 
   function role() {
-    return currentAccount()?.role || 'Staff Account';
+    return currentAccount()?.role || 'Unassigned';
   }
 
   function isAdmin() {
@@ -540,14 +540,13 @@
         ['create-activity', '▣', 'Create Activity', 'Add a monthly attendance activity'],
         ['attendance', '✓', 'Attendance Drafts', 'Record and save draft rosters']
       ],
-      'Staff Account': [
-        ['members', 'M', 'Member Directory', 'View and monitor member profiles'],
-        ['attendance', '✓', 'Attendance Monitoring', 'View events, rates, and percentages'],
-        ['duty-hours', '◷', 'Duty Approval Queue', 'Approve or reject Time In and Time Out']
+      'Trainee/Probationary': [
+        ['duty-hours', '◷', 'Duty Hours', 'Submit your own Time In and Time Out'],
+        ['own-attendance', '✓', 'My Attendance', 'View your own attendance record']
       ]
     };
-    const actions = sets[role()] || sets['Staff Account'];
-    const heading = isAdmin() ? 'Administrative tools' : role() === 'Staff Account' ? 'Staff monitoring and approval tools' : `${role()} tools`;
+    const actions = sets[role()] || [];
+    const heading = isAdmin() ? 'Administrative tools' : `${role()} tools`;
     return `<section class="dcc-section"><div class="dcc-section-heading"><div><p class="dcc-kicker">Quick Actions</p><h3>${safe(heading)}</h3><p>Open the most frequently used modules in one click.</p></div></div><div class="dcc-quick-grid">${actions.map(([key, icon, title, note]) => `<button data-dcc-action="${key}" type="button"><span>${safe(icon)}</span><strong>${safe(title)}</strong><small>${safe(note)}</small></button>`).join('')}</div></section>`;
   }
 
@@ -632,7 +631,7 @@
     }).join('') : '<div class="dcc-empty compact"><span>✓</span><strong>No matching records</strong><p>This action group is currently clear.</p></div>';
     const moduleButton = el('dccOpenModuleButton');
     moduleButton.dataset.module = detail.module;
-    const viewMap = { attendance: 'attendanceView', 'duty-hours': 'dutyHoursView', accounts: 'accountsView', data: 'dataView', members: 'membersView', 'monthly-report': 'monthlyReportView' };
+    const viewMap = { attendance: 'attendanceView', 'duty-hours': 'dutyHoursView', accounts: 'accountsView', data: 'dataView', members: 'membersView', 'monthly-report': 'monthlyReportView', 'own-attendance': 'ownAttendanceView' };
     moduleButton.classList.toggle('hidden', !detail.module || !canView(viewMap[detail.module]));
     modal.classList.remove('hidden');
   }
@@ -688,7 +687,7 @@
 
   function performAction(action) {
     closeDetail();
-    const views = { attendance: 'attendanceView', 'duty-hours': 'dutyHoursView', accounts: 'accountsView', data: 'dataView', members: 'membersView', 'monthly-report': 'monthlyReportView' };
+    const views = { attendance: 'attendanceView', 'duty-hours': 'dutyHoursView', accounts: 'accountsView', data: 'dataView', members: 'membersView', 'monthly-report': 'monthlyReportView', 'own-attendance': 'ownAttendanceView' };
     if (views[action]) {
       if (!canView(views[action])) { window.LSOApp?.showToast?.(window.LSORoleAccess?.deniedMessage?.() || 'This module is not assigned to your role.', true); return; }
       if (action === 'attendance') window.LSOOperations?.setAttendanceMonth?.(selectedMonth);

@@ -3,8 +3,11 @@
 
   const core = window.LSOSystemCore || {};
   const ROLES = core.ROLES || Object.freeze({
-    ADMIN: 'Administrator', STAFF: 'Staff Account', MEMBERSHIP: 'Membership', SECRETARY: 'General Secretary', TRAINEE: 'Trainee/Probationary'
+    ADMIN: 'Administrator', MEMBERSHIP: 'Membership', SECRETARY: 'General Secretary', TRAINEE: 'Trainee/Probationary'
   });
+  // V126: the Staff Account role was removed. Unknown roles resolve to this value,
+  // which has no permissions in any table.
+  const UNASSIGNED_ROLE = 'Unassigned';
   const clone = (value) => JSON.parse(JSON.stringify(value || {}));
   const defaults = clone(core.PERMISSIONS || { views: {}, actions: {}, columns: {}, attendanceGroups: {} });
   const defaultLandings = Object.fromEntries(Object.values(ROLES).map((roleName) => [roleName, defaults.views?.[roleName]?.[0] || 'dashboardView']));
@@ -29,7 +32,7 @@
 
   function role(account = currentAccount()) {
     const value = account?.role;
-    return Object.values(ROLES).includes(value) ? value : ROLES.STAFF;
+    return Object.values(ROLES).includes(value) ? value : UNASSIGNED_ROLE;
   }
 
   function normalizeList(value) {
@@ -83,6 +86,9 @@
   // packaged defaults stay in force for that role until an Administrator
   // re-saves it from Role & Permission Center (which repairs the server row).
   function isUnconfiguredRoleRow(row) {
+    // V126: the server marks a deliberately reset or configured role explicitly.
+    // Such a row is authoritative even when it has no modules.
+    if (row?.configured === true) return false;
     const views = normalizeList(row?.views);
     const actions = normalizeList(row?.actions);
     const groups = normalizeList(row?.attendanceGroups);
@@ -122,7 +128,7 @@
       // IMPORTANT: write columns are an internal consequence of operational permissions,
       // not a role-name entitlement. V81 fell back to each role's packaged column list
       // when older Supabase responses omitted `columns`; this fixed Membership defaults
-      // but still broke custom grants to General Secretary, Staff Account, or Trainee.
+      // but still broke custom grants to General Secretary or Trainee.
       // Derive the exact required columns from the saved actions for EVERY configurable
       // role. This also rejects stale/over-broad server column rows after a permission is
       // revoked, keeping the browser and Supabase enforcement model aligned.

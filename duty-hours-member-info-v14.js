@@ -53,7 +53,7 @@
   }
 
   function canReviewDutyPunches() {
-    return window.LSORoleAccess?.can?.('reviewDutyPunches') ?? ['Administrator', 'Membership', 'General Secretary', 'Staff Account'].includes(currentAccount()?.role);
+    return window.LSORoleAccess?.can?.('reviewDutyPunches') ?? ['Administrator', 'Membership', 'General Secretary'].includes(currentAccount()?.role);
   }
 
   // Kept as an internal compatibility alias for management-only controls.
@@ -118,7 +118,7 @@
   }
 
   function isStaffAccount() {
-    return currentAccount()?.role === 'Staff Account';
+    return false; // V126: the Staff Account role was removed
   }
 
   function getMembers() {

@@ -30,7 +30,7 @@
   function clone(value) { return JSON.parse(JSON.stringify(value)); }
   function uid(prefix = 'enterprise') { return window.crypto?.randomUUID?.() || `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`; }
   function currentAccount() { return window.LSOAuth?.getActiveAccount?.() || window.LSOCurrentAccount || null; }
-  function role() { return window.LSORoleAccess?.role?.(currentAccount()) || currentAccount()?.role || 'Staff Account'; }
+  function role() { return window.LSORoleAccess?.role?.(currentAccount()) || currentAccount()?.role || 'Unassigned'; }
   function isAdmin() { return role() === 'Administrator'; }
   function can(action) { return window.LSORoleAccess?.can?.(action, currentAccount()) ?? isAdmin(); }
   function toast(message, error = false) { window.LSOApp?.showToast?.(message, error); }
