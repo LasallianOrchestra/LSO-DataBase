@@ -1,5 +1,36 @@
 # LSO Orchestra Management System — V90 Administrator Create Fix
 
+## V126 — Administrator-controlled roles and permissions
+
+**Roles (four only):** Administrator, Membership, General Secretary, Trainee/Probationary. The obsolete *Staff Account* role is removed everywhere (frontend, database, permission center, matrix).
+
+- **Administrator** has full access to every module and action, to Role & Permission Center, and is the only role that changes other roles' permissions. Administrator access cannot be removed.
+- **Membership, General Secretary, Trainee/Probationary** start with **no** modules and **no** actions. The Administrator grants them in Role & Permission Center. Accounts and roles are never deleted by the reset.
+- Accounts that were *Staff Account* are **not** moved automatically. Each one needs an approved replacement role in `lso_v126_staff_role_approvals` (see the migration header). The migration stops, with nothing changed, if any is missing.
+- Unknown or missing roles resolve to **Unassigned**, which has no access.
+
+**Enforcement.** Database permissions are the source of truth:
+
+- Permission writers (`lso_save_role_permissions`, `lso_reset_role_permissions`, notification and account writers) reject non-Administrators who try to change another role or their own permissions.
+- Operational reads (`lso_get_state`, `lso_get_collection_page_v69`, `lso_get_semester_snapshot`) return a collection (members, events, attendance, Duty Hours, monthly reports) only to roles that hold the matching module or write permission. The browser hides modules, but the API is what limits data.
+- Duty Hours punch and entry review requires the `reviewDutyPunches` action (Administrator always has it).
+- Token-free helpers (`lso_account_json`, `lso_member_directory_sync`, `lso_semester_write_backup`, `lso_semester_snapshot_from_state`) are no longer callable by anonymous or signed-in clients. They still run inside the definer functions that use them.
+- `overrideSemesterView` controls a per-browser manual semester view. It changes only what that browser displays and writes no shared data, so it is enforced in the client.
+
+**Deploy order (Supabase project):**
+
+1. Back up the database (`pg_dump --format=custom`) and keep it.
+2. Ask the Administrator to approve a replacement role for every Staff Account (step 0 of the migration).
+3. Run `LSO_V126_ROLE_PERMISSION_CONTROL_MIGRATION.sql` once, in one transaction. It is idempotent and rolls back if any step fails.
+4. Deploy the website files. Then the Administrator grants modules in Role & Permission Center.
+
+**Operational rule:** do not re-run the older installers (`LSO_SUPABASE_REPAIR_V90.sql`, `LSO_SUPABASE_REWRITE_V90.sql`, and similar) on a live project. Re-running one restores the old default permissions for Membership, General Secretary and Trainee/Probationary, and it drops the read gates until the migration is run again. If an installer must be re-run, run the V126 migration afterwards, then check Role & Permission Center and reset the non-Administrator roles to none. The migration's verification output reports `non_admin_roles_reset_to_no_permissions: false` in that case.
+
+**Known limits:** `LSO_SEMESTER_MANAGEMENT_V91.sql` contains a grant to a function signature that does not exist (`lso_set_active_semester(text,text,smallint)`). It is reported as one error when the file runs, and the rest of the file applies. If the semester feature is installed after V126, run V126 again so its gates cover the semester snapshot.
+
+**Verification performed:** database checks on a V90-only project and on a project with the later installers (V91, V99, V124 and the timezone, stale-link and V69 fixes), which covered the migration, read gates, role isolation, and self-grant refusal; and browser tests against the shipped website for all four roles, including save, page refresh and fresh sign-in persistence. The sign-out button itself was not exercised in the automated run.
+
+
 This release repairs the shared Supabase database so the **Administrator can create and save records again**. If the Administrator account could not create anything, run **`LSO_SUPABASE_REPAIR_V90.sql`** in the Supabase SQL Editor (use **`LSO_SUPABASE_REWRITE_V90.sql`** for a new project or a project missing base tables). Both files are idempotent and preserve accounts and shared records.
 
 ## Root causes corrected
