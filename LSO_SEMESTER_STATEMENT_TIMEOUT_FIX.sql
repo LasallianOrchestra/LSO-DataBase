@@ -3,6 +3,29 @@
 -- Version 1 (2026-12-28)
 -- ============================================================================
 --
+-- !! READ THIS FIRST — THIS FILE IS NOT THE ROOT-CAUSE FIX !!
+--
+--   This file only widens the statement budget. It does NOT make the slow
+--   operation faster.
+--
+--   The real cause of "canceling statement due to statement timeout" was found
+--   on 2026-12-30: public.lso_update_state_core() — the shared-state WRITER
+--   that every module saves through — checked the non-Administrator protection
+--   rules with O(n^2) nested scans over the whole JSONB collection, using full
+--   JSONB document comparisons, on EVERY save. On a database with a few
+--   thousand attendance rows one save needs minutes, and because the same
+--   statement holds the single shared-state row lock the whole time, every
+--   other writer queues behind it. That is why the website "timed out" as
+--   soon as it got busy.
+--
+--   The fix is:  LSO_UPDATE_STATE_PERFORMANCE_FIX_V125.sql
+--   Run that file FIRST (or instead). It makes the writer finish quickly.
+--   This file may still be applied afterwards to widen the budget; it is
+--   harmless and idempotent.
+--
+--   This file has NOT been removed or changed in any way. Only the note above
+--   was added.
+--
 -- SYMPTOM
 --   "Shared Database needs attention" / NET-CONNECTION-001 with
 --   "canceling statement due to statement timeout". The operation did not

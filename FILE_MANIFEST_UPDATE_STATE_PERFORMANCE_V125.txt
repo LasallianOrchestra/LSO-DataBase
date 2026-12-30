@@ -1,0 +1,45 @@
+LSO SHARED-DATABASE WRITER PERFORMANCE FIX V125 — FILE MANIFEST
+==============================================================
+Build: 2026.12.30-update-state-perf-v125
+
+NEW FILES
+---------
+LSO_UPDATE_STATE_PERFORMANCE_FIX_V125.sql
+    One-time Supabase SQL installer that removes the real cause of
+    "canceling statement due to statement timeout": public.lso_update_state_core()
+    checked the non-Administrator protection rules with O(n^2) nested scans
+    over the whole JSONB collection on every save. It replaces that function
+    with the same rules enforced through one-pass lookup indexes, stops
+    lso_update_state()/lso_update_state_v69() from rebuilding the entire
+    shared state just to read one column, and adds the missing index on
+    lso_role_permissions. Additive and idempotent; no record is modified;
+    ends with a verification block. Install it AFTER the main installer.
+BUILD_INFO_UPDATE_STATE_PERFORMANCE_V125.txt
+    Build summary: the symptom, the root cause with measured proof, what
+    changed, what did not, and the verification that was performed.
+FILE_MANIFEST_UPDATE_STATE_PERFORMANCE_V125.txt
+    This manifest.
+
+MODIFIED FILES
+--------------
+cloud-staff-v8.js
+    - rpcErrorMessage() now takes the failing operation name.
+    - The statement-timeout message no longer says "Run the latest
+      LSO_SEMESTER_MANAGEMENT_V91.sql ... it fixes the slow operation" for
+      every timeout, which sent the diagnosis down the wrong path twice. It now
+      names the operation that was stopped and points at
+      LSO_UPDATE_STATE_PERFORMANCE_FIX_V125.sql, the file that actually fixes
+      it. Semester operations keep their existing message.
+index.html
+    - Cache-busting version for cloud-staff-v8.js
+      (?v=20261230-update-state-perf-v125).
+
+UNCHANGED (deliberately)
+------------------------
+LSO_SEMESTER_MANAGEMENT_V91.sql   The semester installer is correct and was
+                                  never the cause of the timeout.
+LSO_SEMESTER_STATEMENT_TIMEOUT_FIX.sql
+                                  Kept: it only widens the statement budget.
+                                  It is not a fix and the file now says so.
+lso_get_state(), every semester function, every module, every report,
+every permission and every stored record.
