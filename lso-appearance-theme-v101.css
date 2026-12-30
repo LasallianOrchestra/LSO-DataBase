@@ -3036,3 +3036,29 @@ html[data-lso-theme="night"] .popover-avatar { background: var(--lso-line); colo
   .icon-studio-preview { min-width: 0; width: 100%; }
   .icon-studio-sync { max-width: 100%; white-space: normal; text-align: center; }
 }
+
+/* V124.2 — login-screen build marker & one-tap update link.
+   Visible on the login screen (no sign-in needed) so any device can confirm
+   in one glance whether it is running the latest release, and repair itself
+   if it is not. */
+.auth-build-footer {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+  padding: 10px 14px 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--lso-text-muted, #566B63);
+}
+.auth-build-footer a {
+  color: var(--lso-secondary, #16624B);
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+html[data-lso-theme="night"] .auth-build-footer { color: #7F968C; }
+html[data-lso-theme="night"] .auth-build-footer a { color: #BFE8D8; }
