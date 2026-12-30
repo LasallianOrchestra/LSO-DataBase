@@ -90,3 +90,30 @@ V124.2 SELF-DIAGNOSIS (2026.12.29)
       below the welcome hero);
     * marker missing or shows an older number -> the device is stale; tap
       the update link, then reload.
+
+---------------------------------------------------------------------------
+V124.3 ROOT-CAUSE FIX — PANEL VISIBILITY (2026.12.30)
+---------------------------------------------------------------------------
+Symptom: Administrator on build 8.4.0 could not see the Custom Icons panel.
+
+Root cause (confirmed): the Dashboard Command Center applies
+  body.dashboard-command-center-ready #dashboardView > .dashboard-v4-legacy
+  { display: none !important; }   (dashboard-command-center-v4.css, and the
+  same rule inside lso-ui-bundle-v73.css)
+which force-hides every direct child of #dashboardView carrying the
+"dashboard-v4-legacy" marker. The Icon Studio panel had inherited that class
+from the V122 markup it replaced, so it was hidden for every account on the
+Command Center dashboard — including Administrators. (The V122 panel itself
+was hidden the same way, which is why it was never seen either.)
+
+Fix (V124.3):
+- Removed the dashboard-v4-legacy marker from the Icon Studio panel, so the
+  Command Center hide rule can no longer match it.
+- Moved the panel to be the FIRST element of the Dashboard view, so it now
+  renders at the very top, above the Command Center.
+- No behavior, permission, data, or other layout changes. Legacy panels and
+  the Command Center itself are untouched.
+
+Verification: 12/12 regression checks (hide rule cannot match the panel;
+panel is first child; dcc host intact; 29 slots; studio grid builds; dock
+application works under the new DOM order).
