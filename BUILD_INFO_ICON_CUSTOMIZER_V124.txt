@@ -78,3 +78,15 @@ QUICK VISIBILITY CHECK FOR THE ADMINISTRATOR
    below the green welcome hero, above "Shortcuts -> Quick Actions".
 3. Confirm the build: System Administration -> Deployment Integrity ->
    Application reads "LSO 8.4.0".
+
+---------------------------------------------------------------------------
+V124.2 SELF-DIAGNOSIS (2026.12.29)
+---------------------------------------------------------------------------
+- The login screen now shows a permanent build marker:
+  "LSO 8.4.0 • Icon Studio V124" with a "Load the latest update" link that
+  opens refresh-icon-studio-v124.html. No sign-in needed, so any device can
+  be identified and repaired in one glance / one tap:
+    * marker shows 8.4.0 -> device has the release (panel is on Dashboard,
+      below the welcome hero);
+    * marker missing or shows an older number -> the device is stale; tap
+      the update link, then reload.
