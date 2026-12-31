@@ -22,7 +22,10 @@
 1. Back up the database (`pg_dump --format=custom`) and keep it.
 2. Ask the Administrator to approve a replacement role for every Staff Account (step 0 of the migration).
 3. Run `LSO_V126_ROLE_PERMISSION_CONTROL_MIGRATION.sql` once, in one transaction. It is idempotent and rolls back if any step fails.
-4. Deploy the website files. Then the Administrator grants modules in Role & Permission Center.
+4. Run `LSO_V127_SHARED_WRITE_CONCURRENCY_AUDIT.sql` once, after V126 (also transactional and idempotent). It stops a stale save from silently overwriting another account's newer records (the save is refused with a review prompt instead), and it writes a server-side audit of every shared write.
+5. Deploy the website files. Then the Administrator grants modules in Role & Permission Center.
+
+**Shared-record concurrency (V127):** every shared collection (members, events, attendance, duty hours, monthly reports, instruments, settings) carries a version that is advanced by the database on every change, whichever account or server function made it. A save made from an out-of-date copy is refused with `LSO_CONFLICT`, and the website then asks the user to review the conflict instead of replacing the newer record. The activity log is excluded from this check. Every successful shared write is recorded in `public.lso_write_audit` (account, username, role, column, versions, item counts, time), readable only by the Administrator through `lso_list_write_audit`.
 
 **Operational rule:** do not re-run the older installers (`LSO_SUPABASE_REPAIR_V90.sql`, `LSO_SUPABASE_REWRITE_V90.sql`, and similar) on a live project. Re-running one restores the old default permissions for Membership, General Secretary and Trainee/Probationary, and it drops the read gates until the migration is run again. If an installer must be re-run, run the V126 migration afterwards, then check Role & Permission Center and reset the non-Administrator roles to none. The migration's verification output reports `non_admin_roles_reset_to_no_permissions: false` in that case.
 

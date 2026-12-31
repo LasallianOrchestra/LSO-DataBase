@@ -1154,6 +1154,14 @@
     }
   }
 
+  // V127: keep the per-column versions sent with each save in step with the server.
+  async function refreshVersionsFromMeta() {
+    try {
+      const meta = await getStateMetaV69();
+      if (meta?.columnVersions) refreshColumnVersions({ column_versions: meta.columnVersions });
+    } catch { /* keep the versions already known; a stale version only causes a review prompt */ }
+  }
+
   function refreshServerFingerprints(stateObject) {
     if (!stateObject || typeof stateObject !== 'object') return;
     refreshColumnVersions(stateObject);
@@ -1276,6 +1284,10 @@
             markConnectionSuccess({ synchronized: true });
             state = latest; lastServerUpdate = String(latest?.updated_at || '');
             refreshServerFingerprints(latest);
+            // V127: lso_get_state does not carry column versions. Refresh them from the
+            // heartbeat so the recorded remote version is the server's current one; a
+            // stale version here made "keep my version" conflict again.
+            await refreshVersionsFromMeta();
             conflicts.set(column, { column, serverColumn, localValue: serverValue, remoteValue: stateColumn(latest, serverColumn), detectedAt: new Date().toISOString(), remoteVersion: Number(columnVersions.get(serverColumn) || 0) });
             emit('lso:sync-conflict', { column, conflict: conflicts.get(column) });
             status('conflict', `A newer ${column.replace(/_/g,' ')} change exists in the shared database. Review the conflict before saving.`);
@@ -2189,7 +2201,9 @@
     const conflict = conflicts.get(column); if (!conflict) return false;
     if (resolution === 'remote') {
       dirtyVersions.delete(column); dirtyFingerprints.delete(column); persistDirtyMarkers(); conflicts.delete(column);
-      const latest = await rpc('lso_get_state', { p_token: sessionToken }); applyState(latest, 'conflict-remote');
+      const latest = await rpc('lso_get_state', { p_token: sessionToken });
+      await refreshVersionsFromMeta();
+      applyState(latest, 'conflict-remote');
       emit('lso:sync-conflict-resolved', { column, resolution: 'remote' }); return true;
     }
     if (resolution === 'local') {
